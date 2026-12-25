@@ -30,6 +30,9 @@ Fri Dec 25 2026  GQview 2.2.0
 	* Settings: color profile names, color profile files and the safe delete
 	  folder were lost at restart when they contained a space.
 	* Color profile menu: mark the input profile that is in use.
+	* Much faster loading and scrolling of large images: only convert the
+	  part of the image that is drawn.
+	* Read image files for thumbnails in larger blocks.
 	* LIRC: one connection for all windows, it used a closed window before;
 	  SET_ZOOM now uses the number given.
 	* Builds with current compilers without warnings (-Wall).

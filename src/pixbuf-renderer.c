@@ -664,12 +664,39 @@ static void pr_cairo_draw_pixbuf(cairo_t *cr, GdkPixbuf *pixbuf,
 				 gint src_x, gint src_y, gint dest_x, gint dest_y,
 				 gint w, gint h)
 {
+	GdkPixbuf *sub;
+
+	if (!pixbuf) return;
+
+	/* keep the region inside the source */
+	if (src_x < 0)
+		{
+		dest_x -= src_x;
+		w += src_x;
+		src_x = 0;
+		}
+	if (src_y < 0)
+		{
+		dest_y -= src_y;
+		h += src_y;
+		src_y = 0;
+		}
+	w = MIN(w, gdk_pixbuf_get_width(pixbuf) - src_x);
+	h = MIN(h, gdk_pixbuf_get_height(pixbuf) - src_y);
+	if (w < 1 || h < 1) return;
+
+	/* gdk_cairo_set_source_pixbuf() converts all of the pixbuf it is given, so
+	 * only hand it the part that is needed. This shares the pixels, no copy.
+	 */
+	sub = gdk_pixbuf_new_subpixbuf(pixbuf, src_x, src_y, w, h);
+
 	cairo_save(cr);
+	gdk_cairo_set_source_pixbuf(cr, sub, dest_x, dest_y);
 	cairo_rectangle(cr, dest_x, dest_y, w, h);
-	cairo_clip(cr);
-	gdk_cairo_set_source_pixbuf(cr, pixbuf, (gdouble)(dest_x - src_x), (gdouble)(dest_y - src_y));
-	cairo_paint(cr);
+	cairo_fill(cr);
 	cairo_restore(cr);
+
+	g_object_unref(sub);
 }
 
 /* Mirror gdk_draw_drawable() for a surface source. */
