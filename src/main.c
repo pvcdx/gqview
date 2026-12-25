@@ -1270,10 +1270,6 @@ int main (int argc, char *argv[])
 	/* setup random seed for random slideshow */
         srand(time(NULL));
 
-#if 1
-	printf("GQview %s, This is a beta release.\n", VERSION);
-#endif
-
 	layout_order = g_strdup("123");
 	setup_default_options();
 	load_options();
