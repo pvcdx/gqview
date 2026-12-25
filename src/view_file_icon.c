@@ -13,6 +13,8 @@
 #include "gtk3compat.h"
 #include "view_file_icon.h"
 
+#include "compare.h"
+
 #include "cellrenderericon.h"
 #include "collect.h"
 #include "collect-io.h"
@@ -176,6 +178,19 @@ static void vficon_pop_menu_view_cb(GtkWidget *widget, gpointer data)
 		}
 }
 
+static void vficon_pop_menu_compare_cb(GtkWidget *widget, gpointer data)
+{
+	ViewFileIcon *vfi = data;
+	GList *list;
+	GList *pool;
+
+	list = vficon_pop_menu_file_list(vfi);
+	pool = vficon_get_list(vfi);
+	compare_window_new(list, pool);
+	path_list_free(list);
+	path_list_free(pool);
+}
+
 static void vficon_pop_menu_copy_cb(GtkWidget *widget, gpointer data)
 {
 	ViewFileIcon *vfi = data;
@@ -287,6 +302,8 @@ static GtkWidget *vficon_pop_menu(ViewFileIcon *vfi, gint active)
 	gtk_widget_set_sensitive(item, active);
 
 	item = menu_item_add_stock(menu, _("View in _new window"), GTK_STOCK_NEW, G_CALLBACK(vficon_pop_menu_view_cb), vfi);
+	gtk_widget_set_sensitive(item, active);
+	item = menu_item_add(menu, _("Compare _images"), G_CALLBACK(vficon_pop_menu_compare_cb), vfi);
 	gtk_widget_set_sensitive(item, active);
 
 	menu_item_add_divider(menu);

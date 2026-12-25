@@ -17,6 +17,7 @@ help_DATA = \
 	3_other_windows.html	\
 	3_1_image_window.html	\
 	3_2_image_properties.html	\
+	3_3_compare_window.html	\
 	4_image_management.html	\
 	4_1_copy_move.html	\
 	4_2_rename.html	\

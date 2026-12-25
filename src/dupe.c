@@ -16,6 +16,7 @@
 
 #include "cache.h"
 #include "collect.h"
+#include "compare.h"
 #include "collect-table.h"
 #include "dnd.h"
 #include "editors.h"
@@ -2058,6 +2059,37 @@ static void dupe_menu_view_cb(GtkWidget *widget, gpointer data)
 	if (dw->click_item) dupe_menu_view(dw, dw->click_item, dw->listview, FALSE);
 }
 
+/* with only one selected, compare all of its group */
+static void dupe_menu_compare_cb(GtkWidget *widget, gpointer data)
+{
+	DupeWindow *dw = data;
+	GList *list;
+
+	list = dupe_listview_get_selection(dw, dw->listview);
+	if (list && !list->next && dw->click_item)
+		{
+		DupeItem *parent;
+		GList *work;
+
+		path_list_free(list);
+		list = NULL;
+
+		parent = dupe_match_find_parent(dw, dw->click_item);
+		if (parent)
+			{
+			list = g_list_append(list, g_strdup(parent->path));
+			for (work = parent->group; work; work = work->next)
+				{
+				DupeMatch *dm = work->data;
+
+				list = g_list_append(list, g_strdup(dm->di->path));
+				}
+			}
+		}
+	compare_window_new(list, NULL);
+	path_list_free(list);
+}
+
 static void dupe_menu_viewnew_cb(GtkWidget *widget, gpointer data)
 {
 	DupeWindow *dw = data;
@@ -2197,6 +2229,8 @@ static GtkWidget *dupe_menu_popup_main(DupeWindow *dw, DupeItem *di)
 				G_CALLBACK(dupe_menu_view_cb), dw);
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, on_row,
 				G_CALLBACK(dupe_menu_viewnew_cb), dw);
+	menu_item_add_sensitive(menu, _("Compare _images"), on_row,
+				G_CALLBACK(dupe_menu_compare_cb), dw);
 	menu_item_add_divider(menu);
 	menu_item_add_sensitive(menu, _("Select all"), (dw->dupes != NULL),
 				G_CALLBACK(dupe_menu_select_all_cb), dw);

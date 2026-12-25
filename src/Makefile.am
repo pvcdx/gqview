@@ -79,6 +79,8 @@ gqview_SOURCES = \
 	collect-io.h	\
 	collect-table.c	\
 	collect-table.h	\
+	compare.c	\
+	compare.h	\
 	color-cicp.c	\
 	color-cicp.h	\
 	color-man.c	\

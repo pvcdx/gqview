@@ -19,6 +19,7 @@
 #include "cache_maint.h"
 #include "collect.h"
 #include "collect-dlg.h"
+#include "compare.h"
 #include "dupe.h"
 #include "editors.h"
 #include "img-view.h"
@@ -314,6 +315,25 @@ static void layout_menu_search_cb(GtkAction *action, gpointer data)
 static void layout_menu_dupes_cb(GtkAction *action, gpointer data)
 {
 	dupe_window_new(DUPE_MATCH_NAME);
+}
+
+static void layout_menu_compare_cb(GtkAction *action, gpointer data)
+{
+	LayoutWindow *lw = data;
+	GList *list;
+	GList *pool;
+
+	list = layout_selection_list(lw);
+	if (!list && layout_image_get_path(lw))
+		{
+		list = g_list_append(NULL, g_strdup(layout_image_get_path(lw)));
+		}
+	pool = layout_list(lw);
+
+	compare_window_new(list, pool);
+
+	path_list_free(list);
+	path_list_free(pool);
 }
 
 static void layout_menu_pan_cb(GtkAction *action, gpointer data)
@@ -829,6 +849,7 @@ static GQActionEntry menu_entries[] = {
   { "Search",		GTK_STOCK_FIND,	N_("_Search..."),	"F3",		NULL,	CB(layout_menu_search_cb) },
   { "FindDupes",	GTK_STOCK_FIND,	N_("_Find duplicates..."),"D",		NULL,	CB(layout_menu_dupes_cb) },
   { "PanView",		NULL,		N_("Pan _view"),	"<control>J",	NULL,	CB(layout_menu_pan_cb) },
+  { "Compare",		NULL,		N_("Compare _images"),	"M",		NULL,	CB(layout_menu_compare_cb) },
   { "Print",		GTK_STOCK_PRINT,N_("_Print..."),	"<shift>P",	NULL,	CB(layout_menu_print_cb) },
   { "NewFolder",	NULL,		N_("N_ew folder..."),	"<control>F",	NULL,	CB(layout_menu_dir_cb) },
   { "Copy",		NULL,		N_("_Copy..."),		"<control>C",	NULL,	CB(layout_menu_copy_cb) },
@@ -1049,6 +1070,7 @@ void layout_actions_setup(LayoutWindow *lw)
 	layout_menu_add(lw, menu, "Search");
 	layout_menu_add(lw, menu, "FindDupes");
 	layout_menu_add(lw, menu, "PanView");
+	layout_menu_add(lw, menu, "Compare");
 	layout_menu_add_sep(menu);
 	layout_menu_add(lw, menu, "Print");
 	layout_menu_add(lw, menu, "NewFolder");

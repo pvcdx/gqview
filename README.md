@@ -4,9 +4,7 @@ A small, fast image viewer for Linux and X11: single-click browsing, thumbnails,
 zoom, full screen, slideshows, collections and duplicate search.
 
 This is an unofficial continuation of GQview 2.1.5 by John Ellis, whose last
-release was in December 2006. Version 2.2.0 moves it from GTK2 to GTK3, fixes
-security bugs in the EXIF and raw file code, and brings back remote control
-support through LIRC.
+release was in December 2006. It runs on GTK3, and has many fixes and additions.
 
 ![GQview main window](.github/screenshot.png)
 
@@ -15,8 +13,12 @@ support through LIRC.
 - Folder list or tree, with files as a list or as thumbnails
 - Copy, move, rename and delete, including several files at once
 - Full screen, slideshow, and zoom with panning
+- Compare two to four images side by side, moving and zooming together
+- Animated GIF and WebP images
+- Histogram
 - Collections: saved sets of images from any folder
-- Find duplicates by name, size, date, dimensions or similar content
+- Find duplicates by name, size, date, dimensions or similar content, also when
+  one copy is rotated
 - Search by name, size, date, dimensions, similarity or keywords
 - Color profiles, embedded in the image or chosen by you (optional)
 - EXIF display, and the embedded JPEG previews in raw files
@@ -76,6 +78,11 @@ Package names differ in other distributions. EXIF data and
 embedded color profiles are read from all of these except SVG. HDR images in
 AVIF and HEIC files (PQ and HLG) are converted to normal brightness and color.
 
+Raw files need no plug-in: GQview shows the JPEG that the camera stored inside.
+It does not develop the raw data itself, so a file without such a JPEG is not
+shown. Read are CR2, CR3, CRW, NEF, NRW, RAF, ARW, SR2, RW2, RWL, SRW, 3FR, ERF,
+ORF, PEF and DNG files.
+
 ## Using it
 
 ```sh
@@ -91,6 +98,7 @@ gqview --help             # all options
 | `Z` / `X` | Original size / fit window | `D` | Find duplicates |
 | `Ctrl+I` / `Ctrl+L` | Thumbnails / list | `F3` | Search |
 | `Ctrl+E` | EXIF sidebar | `Ctrl+J` | Pan view |
+| `M` | Compare images | `G` | Histogram |
 
 The full list is in [README](README) and under Help > Keyboard shortcuts. To
 change a shortcut, edit `~/.gqview/accels` while GQview is closed.

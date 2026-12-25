@@ -12,6 +12,8 @@
 #include "gqview.h"
 #include "view_file_list.h"
 
+#include "compare.h"
+
 #include "cache_maint.h"
 #include "dnd.h"
 #include "editors.h"
@@ -251,6 +253,19 @@ static void vflist_pop_menu_view_cb(GtkWidget *widget, gpointer data)
 		}
 }
 
+static void vflist_pop_menu_compare_cb(GtkWidget *widget, gpointer data)
+{
+	ViewFileList *vfl = data;
+	GList *list;
+	GList *pool;
+
+	list = vflist_pop_menu_file_list(vfl);
+	pool = vflist_get_list(vfl);
+	compare_window_new(list, pool);
+	path_list_free(list);
+	path_list_free(pool);
+}
+
 static void vflist_pop_menu_copy_cb(GtkWidget *widget, gpointer data)
 {
 	ViewFileList *vfl = data;
@@ -398,6 +413,8 @@ static GtkWidget *vflist_pop_menu(ViewFileList *vfl, FileData *fd)
 				      G_CALLBACK(vflist_pop_menu_info_cb), vfl);
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, active,
 				      G_CALLBACK(vflist_pop_menu_view_cb), vfl);
+	menu_item_add_sensitive(menu, _("Compare _images"), active,
+				G_CALLBACK(vflist_pop_menu_compare_cb), vfl);
 
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("_Copy..."), GTK_STOCK_COPY, active,

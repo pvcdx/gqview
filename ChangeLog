@@ -1,5 +1,8 @@
 (not released yet)  GQview 2.3.0
 
+	* Add a window to compare two to four images side by side, they move and
+	  zoom together. In the File menu, with the M key, and in the right click
+	  menus of files, collections, duplicates and search results.
 	* Raw files: show the embedded image of cr3, dng, arw, sr2, rw2, rwl,
 	  nrw, srw, 3fr and erf files.
 	* Find duplicates: add "Ignore rotation", for images turned by 90, 180 or

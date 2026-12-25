@@ -14,6 +14,7 @@
 #include "gtk3compat.h"
 #include "collect-table.h"
 
+#include "compare.h"
 #include "cellrenderericon.h"
 #include "collect-dlg.h"
 #include "collect-io.h"
@@ -646,6 +647,25 @@ static void collection_table_popup_sort_cb(GtkWidget *widget, gpointer data)
 	collection_set_sort_method(ct->cd, type);
 }
 
+static void collection_table_popup_compare_cb(GtkWidget *widget, gpointer data)
+{
+	CollectTable *ct = data;
+	GList *list;
+	GList *pool = NULL;
+	GList *work;
+
+	list = collection_table_popup_file_list(ct);
+	for (work = ct->cd->list; work; work = work->next)
+		{
+		CollectInfo *info = work->data;
+
+		pool = g_list_append(pool, g_strdup(info->path));
+		}
+	compare_window_new(list, pool);
+	path_list_free(list);
+	path_list_free(pool);
+}
+
 static void collection_table_popup_view_new_cb(GtkWidget *widget, gpointer data)
 {
 	CollectTable *ct = data;
@@ -776,6 +796,8 @@ static GtkWidget *collection_table_popup_menu(CollectTable *ct, gint over_icon)
 			G_CALLBACK(collection_table_popup_view_cb), ct);
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, over_icon,
 			G_CALLBACK(collection_table_popup_view_new_cb), ct);
+	menu_item_add_sensitive(menu, _("Compare _images"), over_icon,
+				G_CALLBACK(collection_table_popup_compare_cb), ct);
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("Rem_ove"), GTK_STOCK_REMOVE, over_icon,
 			G_CALLBACK(collection_table_popup_remove_cb), ct);

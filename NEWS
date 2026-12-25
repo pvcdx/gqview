@@ -1,3 +1,12 @@
+GQview 2.3.0, not released yet
+
+  * Compare two to four images side by side.
+  * Show the embedded image of more raw files: CR3, DNG, ARW, SR2, RW2, RWL,
+    NRW, SRW, 3FR and ERF.
+  * Play animated GIF and WebP images.
+  * Histogram.
+  * Find duplicates can ignore rotation.
+
 GQview 2.2.0, 25 December 2026
 
   * GTK3 (3.22 or newer) instead of GTK2.

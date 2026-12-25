@@ -17,6 +17,7 @@
 #include "cache.h"
 #include "collect.h"
 #include "collect-table.h"
+#include "compare.h"
 #include "dnd.h"
 #include "dupe.h"
 #include "image-load.h"
@@ -854,6 +855,34 @@ static void sr_menu_view_cb(GtkWidget *widget, gpointer data)
 	if (sd->click_fd) layout_image_set_path(NULL, sd->click_fd->path);
 }
 
+static void sr_menu_compare_cb(GtkWidget *widget, gpointer data)
+{
+	SearchData *sd = data;
+	GList *list;
+	GList *pool = NULL;
+	GtkTreeModel *store;
+	GtkTreeIter iter;
+	gint valid;
+
+	list = search_result_selection_list(sd);
+
+	store = gtk_tree_view_get_model(GTK_TREE_VIEW(sd->result_view));
+	valid = gtk_tree_model_get_iter_first(store, &iter);
+	while (valid)
+		{
+		FileData *fd;
+
+		gtk_tree_model_get(store, &iter, SEARCH_COLUMN_POINTER, &fd, -1);
+		pool = g_list_prepend(pool, g_strdup(fd->path));
+		valid = gtk_tree_model_iter_next(store, &iter);
+		}
+	pool = g_list_reverse(pool);
+
+	compare_window_new(list, pool);
+	path_list_free(list);
+	path_list_free(pool);
+}
+
 static void sr_menu_viewnew_cb(GtkWidget *widget, gpointer data)
 {
 	SearchData *sd = data;
@@ -971,6 +1000,8 @@ static GtkWidget *search_result_menu(SearchData *sd, gint on_row, gint empty)
 				G_CALLBACK(sr_menu_view_cb), sd);
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, on_row,
 				      G_CALLBACK(sr_menu_viewnew_cb), sd);
+	menu_item_add_sensitive(menu, _("Compare _images"), on_row,
+				G_CALLBACK(sr_menu_compare_cb), sd);
 	menu_item_add_divider(menu);
 	menu_item_add_sensitive(menu, _("Select all"), !empty,
 				G_CALLBACK(sr_menu_select_all_cb), sd);
