@@ -23,7 +23,7 @@
 #define IMAGE_LOADER_BUFFER_SIZE 512
 
 /* the number of bytes to read per idle call (define x IMAGE_LOADER_BUFFER_SIZE) */
-#define IMAGE_LOADER_BUFFER_DEFAULT_COUNT 1
+#define IMAGE_LOADER_BUFFER_DEFAULT_COUNT 128
 
 static void image_loader_sync_pixbuf(ImageLoader *il)
 {

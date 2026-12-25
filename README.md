@@ -56,8 +56,24 @@ installed.
 
 Color profiles are off by default. Turn them on with the color button at the
 bottom of the window, and set your screen's profile in Preferences > Advanced.
-GQview reads the profile embedded in JPEG and TIFF files; other formats use the
-input profile you choose.
+GQview reads the profile embedded in JPEG, TIFF, PNG and WebP files; other
+formats use the input profile you choose.
+
+## More image formats
+
+GQview opens every format your system has a gdk-pixbuf plug-in for. JPEG, PNG,
+TIFF, GIF and BMP usually work out of the box. For others, install the plug-in;
+GQview finds it at the next start, no rebuild needed. On Ubuntu 24.04:
+
+| Format | Packages |
+|---|---|
+| WebP | `webp-pixbuf-loader` |
+| AVIF | `libavif-gdk-pixbuf` |
+| HEIC (iPhone photos) | `heif-gdk-pixbuf libheif-plugin-libde265` |
+| SVG | `librsvg2-common` |
+
+Package names differ in other distributions. EXIF data and embedded color
+profiles are read from WebP, but not from AVIF and HEIC files yet.
 
 ## Using it
 

@@ -8,6 +8,7 @@ Fri Dec 25 2026  GQview 2.2.0
 	  Matteo Beniamino. Used when liblirc is found, see README.lirc.
 	* Color profiles use lcms 2 instead of lcms 1, and also work in separate
 	  image windows.
+	* EXIF data and color profiles are read from WebP and PNG files.
 	* "Set as wallpaper" is removed, GTK3 has no current way to do it.
 	* Shortcuts can no longer be changed by pressing a key over a menu item,
 	  GTK3 dropped that. Edit ~/.gqview/accels while GQview is not running;
@@ -30,6 +31,9 @@ Fri Dec 25 2026  GQview 2.2.0
 	* Settings: color profile names, color profile files and the safe delete
 	  folder were lost at restart when they contained a space.
 	* Color profile menu: mark the input profile that is in use.
+	* Much faster loading and scrolling of large images: only convert the
+	  part of the image that is drawn.
+	* Read image files for thumbnails in larger blocks.
 	* LIRC: one connection for all windows, it used a closed window before;
 	  SET_ZOOM now uses the number given.
 	* Builds with current compilers without warnings (-Wall).
