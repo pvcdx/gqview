@@ -1,6 +1,11 @@
 SUBDIRS = icons
 DIST_SUBDIRS = icons
 
+# set here because configure does not expand $(docdir)
+AM_CPPFLAGS = \
+	-DGQVIEW_HELPDIR=\"$(docdir)\"	\
+	-DGQVIEW_HTMLDIR=\"$(docdir)/html\"
+
 INCLUDES = -I$(srcdir) -I$(builddir)    \
 	-I$(top_srcdir) -I$(top_builddir)       \
 	-I$(includedir) $(GTK_CFLAGS)
