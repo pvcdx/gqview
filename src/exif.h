@@ -178,6 +178,10 @@ extern ExifFormattedText ExifFormattedList[];
  */
 
 ExifData *exif_read(const gchar *path, gint parse_color_profile);
+
+/* TRUE when the file is an HDR image (avif and heic only), and fills in info */
+struct _HdrInfo;
+gint exif_read_hdr(const gchar *path, struct _HdrInfo *info);
 void exif_free(ExifData *exif);
 
 gchar *exif_get_data_as_text(ExifData *exif, const gchar *key);

@@ -108,6 +108,8 @@ gqview_SOURCES = \
 	fullscreen.h	\
 	globals.c	\
 	gqview.h	\
+	hdr.c	\
+	hdr.h	\
 	image.c		\
 	image.h		\
 	image-load.c	\

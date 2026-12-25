@@ -13,7 +13,9 @@
 #include "gqview.h"
 #include "image-load.h"
 
+#include "exif.h"
 #include "format_raw.h"
+#include "hdr.h"
 #include "ui_fileops.h"
 
 #include <fcntl.h>
@@ -40,11 +42,31 @@ static void image_loader_sync_pixbuf(ImageLoader *il)
 	if (il->pixbuf) g_object_ref(il->pixbuf);
 }
 
+/* Convert HDR images to what a normal screen can show. The loaders of the
+ * formats that can be HDR decode everything at once, so the pixbuf is complete
+ * the first time it is seen here.
+ */
+static void image_loader_sync_hdr(ImageLoader *il)
+{
+	HdrInfo info;
+
+	if (!il->hdr || !il->pixbuf) return;
+	il->hdr = FALSE;
+
+	if (exif_read_hdr(il->path, &info)) hdr_pixbuf_to_srgb(il->pixbuf, &info);
+}
+
 static void image_loader_area_cb(GdkPixbufLoader *loader,
 				 guint x, guint y, guint w, guint h,
 				 gpointer data)
 {
 	ImageLoader *il = data;
+
+	if (il->hdr)
+		{
+		image_loader_sync_pixbuf(il);
+		image_loader_sync_hdr(il);
+		}
 
 	if (il->func_area_ready)
 		{
@@ -122,6 +144,7 @@ static void image_loader_stop(ImageLoader *il)
 		/* some loaders do not have a pixbuf till close, order is important here */
 		gdk_pixbuf_loader_close(il->loader, NULL);
 		image_loader_sync_pixbuf(il);
+		image_loader_sync_hdr(il);
 		g_object_unref(G_OBJECT(il->loader));
 		il->loader = NULL;
 		}
@@ -231,6 +254,9 @@ static gint image_loader_begin(ImageLoader *il)
 		return FALSE;
 		}
 
+	/* avif and heic */
+	il->hdr = (b >= 12 && memcmp(buf + 4, "ftyp", 4) == 0);
+
 	if (!gdk_pixbuf_loader_write(il->loader, buf, b, NULL))
 		{
 		image_loader_stop(il);
@@ -299,6 +325,7 @@ static gint image_loader_setup(ImageLoader *il)
 			 G_CALLBACK(image_loader_size_cb), il);
 
 	il->shrunk = FALSE;
+	il->hdr = FALSE;
 
 	return image_loader_begin(il);
 }

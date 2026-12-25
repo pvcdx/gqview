@@ -18,13 +18,6 @@
 #include "color-cicp.h"
 
 
-#ifdef HAVE_LCMS
-
-#include <lcms2.h>
-
-
-#define CICP_UNSPECIFIED 2
-
 typedef struct _CicpPrimaries CicpPrimaries;
 struct _CicpPrimaries
 {
@@ -52,6 +45,89 @@ static const CicpPrimaries cicp_primaries[] = {
 	{ 22,	{ 0.630, 0.340 }, { 0.295, 0.605 }, { 0.155, 0.077 }, { 0.3127, 0.3290 } }
 };
 
+static const CicpPrimaries *color_cicp_find(guint code)
+{
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(cicp_primaries); i++)
+		{
+		if (cicp_primaries[i].code == code) return &cicp_primaries[i];
+		}
+
+	return NULL;
+}
+
+/* determinant of the matrix with columns a, b, c */
+static gdouble color_cicp_det(const gdouble *a, const gdouble *b, const gdouble *c)
+{
+	return a[0] * (b[1] * c[2] - c[1] * b[2]) -
+	       b[0] * (a[1] * c[2] - c[1] * a[2]) +
+	       c[0] * (a[1] * b[2] - b[1] * a[2]);
+}
+
+static void color_cicp_xyz(const gdouble *xy, gdouble *xyz)
+{
+	xyz[0] = xy[0] / xy[1];
+	xyz[1] = 1.0;
+	xyz[2] = (1.0 - xy[0] - xy[1]) / xy[1];
+}
+
+/* columns of the RGB to XYZ matrix */
+static void color_cicp_columns(const CicpPrimaries *p, gdouble col[3][3])
+{
+	gdouble white[3];
+	gdouble det;
+	gdouble f[3];
+	gint i, n;
+
+	color_cicp_xyz(p->r, col[0]);
+	color_cicp_xyz(p->g, col[1]);
+	color_cicp_xyz(p->b, col[2]);
+	color_cicp_xyz(p->white, white);
+
+	det = color_cicp_det(col[0], col[1], col[2]);
+	f[0] = color_cicp_det(white, col[1], col[2]) / det;
+	f[1] = color_cicp_det(col[0], white, col[2]) / det;
+	f[2] = color_cicp_det(col[0], col[1], white) / det;
+
+	for (n = 0; n < 3; n++)
+		for (i = 0; i < 3; i++) col[n][i] *= f[n];
+}
+
+gint color_cicp_to_srgb_matrix(guint primaries, gdouble *matrix, gdouble *luminance)
+{
+	const CicpPrimaries *p;
+	gdouble in[3][3];
+	gdouble out[3][3];
+	gdouble det;
+	gint n;
+
+	p = color_cicp_find(primaries);
+	if (!p) return FALSE;
+
+	color_cicp_columns(p, in);
+	color_cicp_columns(color_cicp_find(1), out);
+	det = color_cicp_det(out[0], out[1], out[2]);
+
+	for (n = 0; n < 3; n++)
+		{
+		matrix[n] = color_cicp_det(in[n], out[1], out[2]) / det;
+		matrix[3 + n] = color_cicp_det(out[0], in[n], out[2]) / det;
+		matrix[6 + n] = color_cicp_det(out[0], out[1], in[n]) / det;
+		luminance[n] = in[n][1];
+		}
+
+	return TRUE;
+}
+
+
+#ifdef HAVE_LCMS
+
+#include <lcms2.h>
+
+
+#define CICP_UNSPECIFIED 2
+
 static cmsToneCurve *color_cicp_curve(guint transfer)
 {
 	static const cmsFloat64Number srgb[5] = { 2.4, 1.0 / 1.055, 0.055 / 1.055, 1.0 / 12.92, 0.04045 };
@@ -71,7 +147,7 @@ static cmsToneCurve *color_cicp_curve(guint transfer)
 		case 8:
 			return cmsBuildGamma(NULL, 1.0);
 		default:
-			/* also PQ (16) and HLG (18): HDR needs tone mapping, not a profile */
+			/* PQ (16) and HLG (18) are not handled here, see hdr.c */
 			break;
 		}
 
@@ -80,7 +156,7 @@ static cmsToneCurve *color_cicp_curve(guint transfer)
 
 guchar *color_cicp_to_icc(guint primaries, guint transfer, guint *len)
 {
-	const CicpPrimaries *p = NULL;
+	const CicpPrimaries *p;
 	cmsCIExyY white;
 	cmsCIExyYTRIPLE rgb;
 	cmsToneCurve *curve;
@@ -88,7 +164,6 @@ guchar *color_cicp_to_icc(guint primaries, guint transfer, guint *len)
 	cmsHPROFILE profile;
 	cmsUInt32Number size = 0;
 	guchar *data = NULL;
-	guint i;
 
 	if (primaries == CICP_UNSPECIFIED && transfer == CICP_UNSPECIFIED) return NULL;
 
@@ -96,10 +171,7 @@ guchar *color_cicp_to_icc(guint primaries, guint transfer, guint *len)
 	if (primaries == CICP_UNSPECIFIED) primaries = 1;
 	if (transfer == CICP_UNSPECIFIED) transfer = 13;
 
-	for (i = 0; i < G_N_ELEMENTS(cicp_primaries); i++)
-		{
-		if (cicp_primaries[i].code == primaries) p = &cicp_primaries[i];
-		}
+	p = color_cicp_find(primaries);
 	if (!p) return NULL;
 
 	curve = color_cicp_curve(transfer);

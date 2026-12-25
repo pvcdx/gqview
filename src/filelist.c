@@ -217,6 +217,9 @@ void filter_add_defaults(void)
 	filter_add_if_missing("nef", "Nikon raw format", ".nef", TRUE);
 	filter_add_if_missing("orf", "Olympus raw format", ".orf", TRUE);
 	filter_add_if_missing("pef", "Pentax raw format", ".pef", TRUE);
+
+	/* heic files as Canon, Sony and Fujifilm cameras name them */
+	filter_add_if_missing("hif", "HEIF from cameras", ".hif", TRUE);
 }
 
 static GList *filter_to_list(const gchar *extensions)

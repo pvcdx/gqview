@@ -70,6 +70,7 @@
 
 #include "exif.h"
 #include "color-cicp.h"
+#include "hdr.h"
 
 #include "format_raw.h"
 #include "ui_fileops.h"
@@ -1546,13 +1547,38 @@ static gint exif_heif_is_profile(ExifBox *box)
 		(memcmp(box->data, "prof", 4) == 0 || memcmp(box->data, "rICC", 4) == 0));
 }
 
-/* Looks through one ipma box for the color profile of image id. Sets
- * found_color when the image has any color property at all, and nclx when
- * its color space is given as code points.
- */
-static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
-				   ExifBox *profile, gint *found_color,
-				   ExifBox *nclx, gint *listed)
+/* the properties of an image that matter here, data is NULL when missing */
+typedef struct _ExifHeifImage ExifHeifImage;
+struct _ExifHeifImage
+{
+	ExifBox icc;	/* color profile */
+	ExifBox nclx;	/* color space given as code points */
+	ExifBox clli;	/* content light level */
+	ExifBox mdcv;	/* properties of the display it was made on */
+};
+
+static void exif_heif_add_property(ExifHeifImage *image, ExifBox *box)
+{
+	if (exif_heif_is_profile(box))
+		{
+		if (!image->icc.data) image->icc = *box;
+		}
+	else if (memcmp(box->type, "colr", 4) == 0)
+		{
+		if (box->size >= 8 && memcmp(box->data, "nclx", 4) == 0) image->nclx = *box;
+		}
+	else if (memcmp(box->type, "clli", 4) == 0)
+		{
+		if (box->size >= 4) image->clli = *box;
+		}
+	else if (memcmp(box->type, "mdcv", 4) == 0)
+		{
+		if (box->size >= 24) image->mdcv = *box;
+		}
+}
+
+/* looks for image id in one ipma box, returns TRUE when it was there */
+static gint exif_heif_find_image(ExifBox *ipma, ExifBox *ipco, guint32 id, ExifHeifImage *image)
 {
 	unsigned char *p = ipma->data;
 	guint size = ipma->size;
@@ -1571,6 +1597,7 @@ static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
 		{
 		guint32 entry_id;
 		guint count;
+		guint i;
 
 		entry_id = (id_size == 2) ?
 				exif_byte_get_int16(p + offset, EXIF_BYTE_ORDER_MOTOROLA) :
@@ -1583,12 +1610,9 @@ static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
 
 		if (entry_id == id)
 			{
-			guint i;
-
-			*listed = TRUE;
-
 			for (i = 0; i < count; i++)
 				{
+				ExifBox box;
 				guint n;
 
 				/* the highest bit only tells if the property is essential */
@@ -1596,18 +1620,11 @@ static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
 					exif_byte_get_int16(p + offset + i * 2, EXIF_BYTE_ORDER_MOTOROLA) & 0x7fff :
 					p[offset + i] & 0x7f;
 
-				if (exif_heif_property(ipco, n, profile) &&
-				    memcmp(profile->type, "colr", 4) == 0)
-					{
-					*found_color = TRUE;
-					if (exif_heif_is_profile(profile)) return TRUE;
-					if (profile->size >= 8 &&
-					    memcmp(profile->data, "nclx", 4) == 0) *nclx = *profile;
-					}
+				if (exif_heif_property(ipco, n, &box)) exif_heif_add_property(image, &box);
 				}
 
 			/* an image is only listed once */
-			return FALSE;
+			return TRUE;
 			}
 
 		offset += count * index_size;
@@ -1617,64 +1634,148 @@ static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
 	return FALSE;
 }
 
-static gint exif_heif_parse_color(ExifData *exif, ExifBox *meta, guint32 id)
+/* finds the first tile that image id is built from */
+static gint exif_heif_find_tile(ExifBox *meta, guint32 id, guint32 *tile)
+{
+	ExifBox iref;
+	ExifBox ref;
+	guint offset = 4;
+	gint wide;
+
+	if (!exif_box_find(meta->data, meta->size, "iref", &iref) || iref.size < 4) return FALSE;
+	wide = (iref.data[0] != 0);
+
+	while (exif_box_next(iref.data, iref.size, &offset, &ref))
+		{
+		if (memcmp(ref.type, "dimg", 4) != 0) continue;
+
+		/* from which item, number of items, items */
+		if (wide)
+			{
+			if (ref.size >= 10 &&
+			    exif_byte_get_int32(ref.data, EXIF_BYTE_ORDER_MOTOROLA) == id &&
+			    exif_byte_get_int16(ref.data + 4, EXIF_BYTE_ORDER_MOTOROLA) > 0)
+				{
+				*tile = exif_byte_get_int32(ref.data + 6, EXIF_BYTE_ORDER_MOTOROLA);
+				return TRUE;
+				}
+			}
+		else if (ref.size >= 6 &&
+			 exif_byte_get_int16(ref.data, EXIF_BYTE_ORDER_MOTOROLA) == id &&
+			 exif_byte_get_int16(ref.data + 2, EXIF_BYTE_ORDER_MOTOROLA) > 0)
+			{
+			*tile = exif_byte_get_int16(ref.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
+			return TRUE;
+			}
+		}
+
+	return FALSE;
+}
+
+static void exif_heif_get_properties(ExifBox *iprp, ExifBox *ipco, guint32 id, ExifHeifImage *image)
+{
+	ExifBox box;
+	guint offset = 0;
+
+	while (exif_box_next(iprp->data, iprp->size, &offset, &box))
+		{
+		if (memcmp(box.type, "ipma", 4) == 0 &&
+		    exif_heif_find_image(&box, ipco, id, image)) return;
+		}
+}
+
+/* finds the main image and its properties, meta is without version and flags */
+static gint exif_heif_open(unsigned char *data, guint size, ExifBox *meta,
+			   guint32 *id, ExifHeifImage *image)
 {
 	ExifBox iprp;
 	ExifBox ipco;
 	ExifBox box;
-	ExifBox nclx = { NULL, NULL, 0 };
-	guint offset;
-	guchar *profile;
-	guint length = 0;
-	gint found = FALSE;
-	gint found_color = FALSE;
-	gint listed = FALSE;
+	guint32 tile;
 
-	if (!exif_box_find(meta->data, meta->size, "iprp", &iprp) ||
-	    !exif_box_find(iprp.data, iprp.size, "ipco", &ipco)) return FALSE;
+	memset(image, 0, sizeof(*image));
 
-	offset = 0;
-	while (!found && !listed && exif_box_next(iprp.data, iprp.size, &offset, &box))
+	if (!exif_box_find(data, size, "meta", meta) || meta->size < 4) return FALSE;
+	meta->data += 4;
+	meta->size -= 4;
+
+	if (!exif_box_find(meta->data, meta->size, "pitm", &box) || box.size < 6) return FALSE;
+	if (box.data[0] == 0)
 		{
-		if (memcmp(box.type, "ipma", 4) == 0)
-			{
-			ExifBox colr;
-
-			found = exif_heif_find_profile(&box, &ipco, id, &colr,
-						       &found_color, &nclx, &listed);
-			if (found) box = colr;
-			}
-		}
-
-	/* Some files built from tiles only have the profile on the tiles. Do not
-	 * guess when the main image does describe its color in another way.
-	 */
-	if (!found && !found_color)
-		{
-		offset = 0;
-		while (!found && exif_box_next(ipco.data, ipco.size, &offset, &box))
-			{
-			found = exif_heif_is_profile(&box);
-			}
-		}
-
-	if (found)
-		{
-		length = box.size - 4;
-		profile = g_malloc(length);
-		memcpy(profile, box.data + 4, length);
-		}
-	else if (nclx.data)
-		{
-		profile = color_cicp_to_icc(exif_byte_get_int16(nclx.data + 4, EXIF_BYTE_ORDER_MOTOROLA),
-					    exif_byte_get_int16(nclx.data + 6, EXIF_BYTE_ORDER_MOTOROLA),
-					    &length);
-		if (!profile) return FALSE;
+		*id = exif_byte_get_int16(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
 		}
 	else
 		{
-		return FALSE;
+		if (box.size < 8) return FALSE;
+		*id = exif_byte_get_int32(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
 		}
+
+	if (!exif_box_find(meta->data, meta->size, "iprp", &iprp) ||
+	    !exif_box_find(iprp.data, iprp.size, "ipco", &ipco)) return TRUE;
+
+	exif_heif_get_properties(&iprp, &ipco, *id, image);
+
+	/* Large images are built from tiles, and some cameras only describe the
+	 * color of the tiles.
+	 */
+	if (!image->icc.data && !image->nclx.data &&
+	    exif_heif_find_tile(meta, *id, &tile))
+		{
+		exif_heif_get_properties(&iprp, &ipco, tile, image);
+		}
+
+	return TRUE;
+}
+
+/* fills in info and returns TRUE when the image is HDR */
+static gint exif_heif_hdr(ExifHeifImage *image, HdrInfo *info)
+{
+	if (!image->nclx.data) return FALSE;
+
+	info->primaries = exif_byte_get_int16(image->nclx.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
+	info->transfer = exif_byte_get_int16(image->nclx.data + 6, EXIF_BYTE_ORDER_MOTOROLA);
+	info->peak = 0.0;
+
+	if (!hdr_transfer_is_hdr(info->transfer)) return FALSE;
+
+	/* the brightest pixel, or else what the display could show */
+	if (image->clli.data)
+		{
+		info->peak = exif_byte_get_int16(image->clli.data, EXIF_BYTE_ORDER_MOTOROLA);
+		}
+	if (info->peak <= 0.0 && image->mdcv.data)
+		{
+		info->peak = exif_byte_get_int32(image->mdcv.data + 16, EXIF_BYTE_ORDER_MOTOROLA) / 10000.0;
+		}
+
+	return TRUE;
+}
+
+static gint exif_heif_parse_color(ExifData *exif, ExifHeifImage *image)
+{
+	HdrInfo hdr;
+	guchar *profile = NULL;
+	guint length = 0;
+
+	if (exif_heif_hdr(image, &hdr))
+		{
+		/* the image loader has converted it to sRGB, see image-load.c */
+		profile = color_cicp_to_icc(1, 13, &length);
+		}
+	else if (image->icc.data)
+		{
+		length = image->icc.size - 4;
+		profile = g_malloc(length);
+		memcpy(profile, image->icc.data + 4, length);
+		}
+	else if (image->nclx.data)
+		{
+		profile = color_cicp_to_icc(exif_byte_get_int16(image->nclx.data + 4, EXIF_BYTE_ORDER_MOTOROLA),
+					    exif_byte_get_int16(image->nclx.data + 6, EXIF_BYTE_ORDER_MOTOROLA),
+					    &length);
+		}
+
+	if (!profile) return FALSE;
 
 	exif_add_color_profile(exif, profile, length);
 	return TRUE;
@@ -1902,39 +2003,31 @@ static gint exif_heif_parse_exif(ExifData *exif, ExifBox *file, ExifBox *meta, g
 	return (res == 0);
 }
 
+static gint exif_heif_is_type(unsigned char *data, guint size)
+{
+	return (size >= 12 && memcmp(data + 4, "ftyp", 4) == 0);
+}
+
 static gint exif_heif_parse(ExifData *exif, unsigned char *data, guint size,
 			    ExifMarker *list, gint parse_color)
 {
+	ExifHeifImage image;
 	ExifBox file;
 	ExifBox meta;
-	ExifBox box;
 	guint32 id;
 	gint have_exif;
 	gint have_color = FALSE;
 
-	if (size < 12 || memcmp(data + 4, "ftyp", 4) != 0) return -2;
+	if (!exif_heif_is_type(data, size)) return -2;
 
 	file.type = NULL;
 	file.data = data;
 	file.size = size;
 
-	if (!exif_box_find(data, size, "meta", &meta) || meta.size < 4) return -1;
-	meta.data += 4;
-	meta.size -= 4;
-
-	if (!exif_box_find(meta.data, meta.size, "pitm", &box) || box.size < 6) return -1;
-	if (box.data[0] == 0)
-		{
-		id = exif_byte_get_int16(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
-		}
-	else
-		{
-		if (box.size < 8) return -1;
-		id = exif_byte_get_int32(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
-		}
+	if (!exif_heif_open(data, size, &meta, &id, &image)) return -1;
 
 	have_exif = exif_heif_parse_exif(exif, &file, &meta, id, list);
-	if (parse_color) have_color = exif_heif_parse_color(exif, &meta, id);
+	if (parse_color) have_color = exif_heif_parse_color(exif, &image);
 
 	if (!have_exif && !have_color) return -1;
 
@@ -2010,6 +2103,32 @@ void exif_free(ExifData *exif)
 
 	g_list_free(exif->items);
 	g_free(exif);
+}
+
+gint exif_read_hdr(const gchar *path, HdrInfo *info)
+{
+	ExifHeifImage image;
+	ExifBox meta;
+	guint32 id;
+	void *f;
+	int size;
+	gchar *pathl;
+	gint ret;
+	gint hdr;
+
+	if (!path || !info) return FALSE;
+
+	pathl = path_from_utf8(path);
+	ret = map_file(pathl, &f, &size);
+	g_free(pathl);
+	if (ret == -1) return FALSE;
+
+	hdr = (exif_heif_is_type(f, size) &&
+	       exif_heif_open(f, size, &meta, &id, &image) &&
+	       exif_heif_hdr(&image, info));
+
+	unmap_file(f, size);
+	return hdr;
 }
 
 ExifData *exif_read(const gchar *path, gint parse_color_profile)

@@ -21,5 +21,10 @@
  */
 guchar *color_cicp_to_icc(guint primaries, guint transfer, guint *len);
 
+/* Fills in the 3x3 matrix (row by row) that converts linear light to sRGB,
+ * and how much each channel adds to the luminance. FALSE for unknown codes.
+ */
+gint color_cicp_to_srgb_matrix(guint primaries, gdouble *matrix, gdouble *luminance);
+
 
 #endif

@@ -89,6 +89,8 @@ struct _ImageLoader
 
 	gint requested_width;
 	gint requested_height;
+	gint hdr;	/* file may be HDR, to convert when decoded */
+
 	gint shrunk;
 
 	gint done;
