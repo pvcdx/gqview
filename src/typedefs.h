@@ -80,6 +80,7 @@ typedef struct _PixmapFolders PixmapFolders;
 struct _ImageLoader
 {
 	GdkPixbuf *pixbuf;
+	GdkPixbufAnimation *animation;	/* only when it has more than one frame */
 	gchar *path;
 
 	gint bytes_read;
@@ -298,8 +299,14 @@ struct _ImageWindow
 
 	AlterType delay_alter_type;
 
+	/* animated image */
+	GdkPixbufAnimation *animation;
+	GdkPixbufAnimationIter *animation_iter;
+	guint animation_id;
+
 	ImageLoader *read_ahead_il;
 	GdkPixbuf *read_ahead_pixbuf;
+	GdkPixbufAnimation *read_ahead_animation;
 	gchar *read_ahead_path;
 
 	GdkPixbuf *prev_pixbuf;

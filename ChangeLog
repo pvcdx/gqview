@@ -5,6 +5,7 @@
 	* Find duplicates: add "Ignore rotation", for images turned by 90, 180 or
 	  270 degrees. The image fingerprint now covers all of the image, saved
 	  ones from older versions are made again.
+	* Play animated GIF and WebP images.
 	* Add a histogram that is shown on the image, with the G key or in the
 	  View menu.
 

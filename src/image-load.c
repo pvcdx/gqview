@@ -145,6 +145,16 @@ static void image_loader_stop(ImageLoader *il)
 		gdk_pixbuf_loader_close(il->loader, NULL);
 		image_loader_sync_pixbuf(il);
 		image_loader_sync_hdr(il);
+		if (il->pixbuf && !il->animation)
+			{
+			GdkPixbufAnimation *animation;
+
+			animation = gdk_pixbuf_loader_get_animation(il->loader);
+			if (animation && !gdk_pixbuf_animation_is_static_image(animation))
+				{
+				il->animation = g_object_ref(animation);
+				}
+			}
 		g_object_unref(G_OBJECT(il->loader));
 		il->loader = NULL;
 		}
@@ -366,6 +376,7 @@ void image_loader_free(ImageLoader *il)
 	image_loader_stop(il);
 	if (il->idle_done_id != -1) g_source_remove(il->idle_done_id);
 	if (il->pixbuf) g_object_unref(il->pixbuf);
+	if (il->animation) g_object_unref(il->animation);
 	g_free(il->path);
 	g_free(il);
 }
@@ -376,6 +387,14 @@ GdkPixbuf *image_loader_get_pixbuf(ImageLoader *il)
 	if (!il) return NULL;
 
 	return il->pixbuf;
+}
+
+/* NULL when the image does not move or is not loaded yet, same as above for g_object_ref() */
+GdkPixbufAnimation *image_loader_get_animation(ImageLoader *il)
+{
+	if (!il) return NULL;
+
+	return il->animation;
 }
 
 gchar *image_loader_get_format(ImageLoader *il)
