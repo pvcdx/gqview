@@ -24,7 +24,7 @@ d> figure out if crash when expanding a folder in the folder tree view when pess
  > color profiles:
   d> support profiles embedded in images
   d> check if clamp arg is handled correct in post_process_*()
-   > add support in img-view.c
+  d> add support in img-view.c
 
   ---
 

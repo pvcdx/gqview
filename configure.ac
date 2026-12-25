@@ -50,30 +50,20 @@ fi
 dnl checks for functions
 AC_CHECK_FUNCS(strverscmp)
 
-dnl check for little cms (lcms, this test pulled from gimp)
+dnl check for little cms 2
 AC_ARG_WITH(lcms, [  --without-lcms          build without lcms support])
 
 have_lcms=no
 if test "x$with_lcms" != "xno"; then
-  AC_CHECK_LIB(lcms, cmsCreate_sRGBProfile, [
-    AC_CHECK_HEADER(lcms.h,
-      have_lcms=yes, [
-      AC_CHECK_HEADER(lcms/lcms.h,
-        have_lcms=yes
-        AC_DEFINE(HAVE_LCMS_LCMS_H, 1,
-          [Define to 1 if the lcms header must be included as lcms/lcms.h]))
-      ])
-  ])
+  PKG_CHECK_MODULES(LCMS, lcms2, have_lcms=yes, have_lcms=no)
   if test "$have_lcms" = "yes"; then
-    LCMS_LIBS="-llcms"
     AC_DEFINE(HAVE_LCMS, 1, [define to enable use of color profiles with lcms])
-  else
-    have_lcms="no (lcms not found or unusable)"
+  elif test "x$with_lcms" = "xyes"; then
+    AC_MSG_ERROR([lcms support was requested, but lcms2 was not found])
   fi
-else
-  have_lcms="no (lcms support disabled)"
 fi
 
+AC_SUBST(LCMS_CFLAGS)
 AC_SUBST(LCMS_LIBS)
 AM_CONDITIONAL(HAVE_LCMS, test "$have_lcms" = "yes")
 

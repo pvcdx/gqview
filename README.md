@@ -18,6 +18,7 @@ support through LIRC.
 - Collections: saved sets of images from any folder
 - Find duplicates by name, size, date, dimensions or similar content
 - Search by name, size, date, dimensions, similarity or keywords
+- Color profiles, embedded in the image or chosen by you (optional)
 - EXIF display, and the embedded JPEG previews in raw files
 - Pan view: a whole folder as a timeline, calendar or grid
 - Printing, and your own commands for external editors
@@ -30,7 +31,8 @@ pkg-config. On Debian and Ubuntu:
 
 ```sh
 sudo apt install build-essential autoconf automake gettext pkg-config libgtk-3-dev
-sudo apt install liblirc-dev   # optional, for remote control
+sudo apt install liblcms2-dev   # optional, for color profiles
+sudo apt install liblirc-dev    # optional, for remote control
 ```
 
 Then, in a clone of this repository:
@@ -52,8 +54,10 @@ installed.
 | `--disable-lirc` | Build without remote control, even if LIRC is installed |
 | `--without-lcms` | Build without color profiles |
 
-Color profiles need the old lcms 1 library. Most current distributions only have
-lcms 2, which is not supported, so there GQview is built without them.
+Color profiles are off by default. Turn them on with the color button at the
+bottom of the window, and set your screen's profile in Preferences > Advanced.
+GQview reads the profile embedded in JPEG and TIFF files; other formats use the
+input profile you choose.
 
 ## Using it
 

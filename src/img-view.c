@@ -21,6 +21,7 @@
 #include "filelist.h"
 #include "fullscreen.h"
 #include "image.h"
+#include "layout_image.h"
 #include "image-overlay.h"
 #include "info.h"
 #include "menu.h"
@@ -826,6 +827,7 @@ static ViewWindow *real_view_window_new(const gchar *path, GList *list, Collecti
 	GtkAllocation req_size;
 	GdkGeometry geometry;
 	gint w, h;
+	gint input, screen, use_image;
 
 	if (!path && !list && (!cd || !info)) return NULL;
 
@@ -855,6 +857,13 @@ static ViewWindow *real_view_window_new(const gchar *path, GList *list, Collecti
 
 	image_auto_refresh(vw->imd, 0);
 	image_top_window_set_sync(vw->imd, TRUE);
+
+	/* follow the color profile settings of the main window */
+	if (layout_image_color_profile_get(NULL, &input, &screen, &use_image))
+		{
+		image_color_profile_set(vw->imd, input, screen, use_image);
+		image_color_profile_set_use(vw->imd, layout_image_color_profile_get_use(NULL));
+		}
 
 	gtk_container_add(GTK_CONTAINER(vw->window), vw->imd->widget);
 	gtk_widget_show(vw->imd->widget);

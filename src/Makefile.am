@@ -8,7 +8,7 @@ AM_CPPFLAGS = \
 
 INCLUDES = -I$(srcdir) -I$(builddir)    \
 	-I$(top_srcdir) -I$(top_builddir)       \
-	-I$(includedir) $(GTK_CFLAGS)
+	-I$(includedir) $(GTK_CFLAGS) $(LCMS_CFLAGS)
 
 module_SLIK = \
 	intl.h		\

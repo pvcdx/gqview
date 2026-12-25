@@ -281,14 +281,11 @@ static void image_post_process_color_cb(ColorMan *cm, ColorManReturnType type, g
 {
 	ImageWindow *imd = data;
 
+	if (cm == imd->cm) imd->cm = NULL;
 	color_man_free(cm);
-	if (type == COLOR_RETURN_IMAGE_CHANGED)
-		{
-		if (cm == imd->cm) imd->cm = NULL;
-		return;
-		}
 
-	imd->cm = NULL;
+	if (type == COLOR_RETURN_IMAGE_CHANGED) return;
+
 	image_state_set(imd, IMAGE_STATE_COLOR_ADJ);
 
 	image_post_process_alter(imd, FALSE);

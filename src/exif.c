@@ -985,36 +985,34 @@ static gint exif_jpeg_segment_find(unsigned char *data, guint size,
 				   guchar app_marker, const gchar *magic, guint magic_len,
 				   guint *seg_offset, guint *seg_length)
 {
-	guchar marker = 0;
 	guint offset = 0;
-	guint length = 0;
 
-	while (marker != app_marker &&
-	       marker != JPEG_MARKER_EOI)
+	while (offset + 4 < size && data[offset] == JPEG_MARKER)
 		{
-		offset += length;
-		length = 2;
-
-		if (offset + 2 >= size ||
-		    data[offset] != JPEG_MARKER) return FALSE;
+		guchar marker;
+		guint length = 2;
 
 		marker = data[offset + 1];
-		if (marker != JPEG_MARKER_SOI &&
-		    marker != JPEG_MARKER_EOI)
+		if (marker == JPEG_MARKER_EOI) return FALSE;
+		if (marker != JPEG_MARKER_SOI)
 			{
-			if (offset + 4 >= size) return FALSE;
 			length += exif_byte_get_int16(data + offset + 2, EXIF_BYTE_ORDER_MOTOROLA);
 			}
-		}
 
-	if (marker == app_marker &&
-	    offset + length < size &&
-	    length >= 4 + magic_len &&
-	    memcmp(data + offset + 4, magic, magic_len) == 0)
-		{
-		*seg_offset = offset + 4;
-		*seg_length = length - 4;
-		return TRUE;
+		/* the same marker may be used for other data too, so keep
+		 * looking when the magic does not match
+		 */
+		if (marker == app_marker &&
+		    length < size - offset &&
+		    length >= 4 + magic_len &&
+		    memcmp(data + offset + 4, magic, magic_len) == 0)
+			{
+			*seg_offset = offset + 4;
+			*seg_length = length - 4;
+			return TRUE;
+			}
+
+		offset += length;
 		}
 
 	return FALSE;
@@ -1024,6 +1022,7 @@ static ExifMarker jpeg_color_marker = { 0x8773, EXIF_FORMAT_UNDEFINED, -1, "Colo
 
 static gint exif_jpeg_parse_color(ExifData *exif, unsigned char *data, guint size)
 {
+	guint start = 0;
 	guint seg_offset = 0;
 	guint seg_length = 0;
 	guint chunk_offset[255];
@@ -1036,14 +1035,18 @@ static gint exif_jpeg_parse_color(ExifData *exif, unsigned char *data, guint siz
 	   TT = total number of ICC segments (TT in each ICC segment should match)
 	 */
 
-	while (exif_jpeg_segment_find(data + seg_offset + seg_length,
-				      size - seg_offset - seg_length,
+	while (exif_jpeg_segment_find(data + start,
+				      size - start,
 				      JPEG_MARKER_APP2,
 				      "ICC_PROFILE\x00", 12,
 				      &seg_offset, &seg_length))
 		{
 		guchar chunk_num;
 		guchar chunk_tot;
+
+		/* the offset returned is relative to where the search began */
+		seg_offset += start;
+		start = seg_offset + seg_length;
 
 		if (seg_length < 14) return FALSE;
 
