@@ -96,6 +96,7 @@ gqview_SOURCES = \
 	format_olympus.h	\
 	format_raw.c	\
 	format_raw.h	\
+	gtk3compat.h	\
 	fullscreen.c	\
 	fullscreen.h	\
 	globals.c	\
