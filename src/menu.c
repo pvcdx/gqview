@@ -26,27 +26,20 @@
 #include "ui_tabcomp.h"
 #include "ui_menu.h"
 
-static GtkWidget *real_submenu_add_alter(GtkWidget *menu, GCallback func, gpointer data,
-					 GtkAccelGroup *accel_group);
-
 /*
  *-----------------------------------------------------------------------------
  * menu utils
  *-----------------------------------------------------------------------------
  */ 
 
-static GtkWidget *add_menu_item(GtkWidget *menu, gchar *label, GtkAccelGroup *accel_group,
-				guint accel_key, guint accel_mods, GCallback func, gpointer data)
+void menu_item_last_key_action(GtkWidget *menu, const gchar *name)
 {
-	GtkWidget *item;
+	GtkAccelKey key;
+	gchar *path;
 
-	item = gtk_menu_item_new_with_label(label);
-	gtk_widget_add_accelerator (item, "activate", accel_group, accel_key, accel_mods, GTK_ACCEL_VISIBLE);
-	g_signal_connect(G_OBJECT(item), "activate", func, data);
-	gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
-	gtk_widget_show(item);
-
-	return item;
+	path = g_strconcat(MENU_ACTION_PATH, name, NULL);
+	if (gtk_accel_map_lookup_entry(path, &key)) menu_item_last_key(menu, key.accel_key, key.accel_mods);
+	g_free(path);
 }
 
 gpointer submenu_item_get_data(GtkWidget *menu)
@@ -62,7 +55,7 @@ gpointer submenu_item_get_data(GtkWidget *menu)
  *-----------------------------------------------------------------------------
  */ 
 
-static void add_edit_items(GtkWidget *menu, GCallback func, GtkAccelGroup *accel_grp)
+static void add_edit_items(GtkWidget *menu, GCallback func, gint action_keys)
 {
 	gint i;
 	for (i = 0; i < GQVIEW_EDITOR_SLOTS; i++)
@@ -74,16 +67,26 @@ static void add_edit_items(GtkWidget *menu, GCallback func, GtkAccelGroup *accel
 				text = g_strdup_printf(_("in %s..."), editor_name[i]);
 			else
 				text = g_strdup(_("in (unknown)..."));
-			if (accel_grp)
-				add_menu_item(menu, text, accel_grp, i + 49, GDK_CONTROL_MASK, func, GINT_TO_POINTER(i));
-			else
-				menu_item_add_simple(menu, text, func, GINT_TO_POINTER(i));
+			menu_item_add_simple(menu, text, func, GINT_TO_POINTER(i));
 			g_free(text);
+
+			if (action_keys)
+				{
+				gchar *name = g_strdup_printf("Editor%d", i);
+				menu_item_last_key_action(menu, name);
+				g_free(name);
+				}
+			else
+				{
+				/* the tenth is on 0 */
+				menu_item_last_key(menu, '0' + (i + 1) % 10, GDK_CONTROL_MASK);
+				}
 			}
 		}
 }
 
-GtkWidget *submenu_add_edit(GtkWidget *menu, GtkWidget **menu_item, GCallback func, gpointer data)
+GtkWidget *submenu_add_edit(GtkWidget *menu, GtkWidget **menu_item, GCallback func, gpointer data,
+			    gint action_keys)
 {
 	GtkWidget *item;
 	GtkWidget *submenu;
@@ -92,7 +95,7 @@ GtkWidget *submenu_add_edit(GtkWidget *menu, GtkWidget **menu_item, GCallback fu
 
 	submenu = gtk_menu_new();
 	g_object_set_data(G_OBJECT(submenu), "submenu_data", data);
-	add_edit_items(submenu, func, NULL);
+	add_edit_items(submenu, func, action_keys);
 
 	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), submenu);
 
@@ -166,13 +169,19 @@ GtkWidget *submenu_add_sort(GtkWidget *menu, GCallback func, gpointer data,
 	submenu = gtk_menu_new();
 	g_object_set_data(G_OBJECT(submenu), "submenu_data", data);
 
+	/* with menu it is for a collection window, that has keys to sort */
 	parent = submenu_add_sort_item(submenu, NULL, func, SORT_NAME, show_current, type);
+	if (menu) menu_item_last_key(submenu, 'N', 0);
 #ifdef HAVE_STRVERSCMP
 	submenu_add_sort_item(submenu, parent, func, SORT_NUMBER, show_current, type);
+	if (menu) menu_item_last_key(submenu, 'I', 0);
 #endif
 	submenu_add_sort_item(submenu, parent, func, SORT_TIME, show_current, type);
+	if (menu) menu_item_last_key(submenu, 'D', 0);
 	submenu_add_sort_item(submenu, parent, func, SORT_SIZE, show_current, type);
+	if (menu) menu_item_last_key(submenu, 'B', 0);
 	if (include_path) submenu_add_sort_item(submenu, parent, func, SORT_PATH, show_current, type);
+	if (menu && include_path) menu_item_last_key(submenu, 'P', 0);
 	if (include_none) submenu_add_sort_item(submenu, parent, func, SORT_NONE, show_current, type);
 
 	if (menu)
@@ -223,50 +232,38 @@ gchar *alter_type_get_text(AlterType type)
 }
 
 static void submenu_add_alter_item(GtkWidget *menu, GCallback func, AlterType type,
-				   GtkAccelGroup *accel_group, guint accel_key, guint accel_mods)
+				   gint action_keys, const gchar *action, guint key, GdkModifierType mods)
 {
-	if (accel_group)
+	menu_item_add(menu, alter_type_get_text(type), func, GINT_TO_POINTER((gint)type));
+
+	if (action_keys)
 		{
-		add_menu_item(menu, alter_type_get_text(type), accel_group,
-			      accel_key, accel_mods, func, GINT_TO_POINTER((gint)type));
-		
+		menu_item_last_key_action(menu, action);
 		}
 	else
 		{
-		menu_item_add(menu, alter_type_get_text(type), func, GINT_TO_POINTER((gint)type));
+		menu_item_last_key(menu, key, mods);
 		}
 }
 
-static GtkWidget *real_submenu_add_alter(GtkWidget *menu, GCallback func, gpointer data,
-					 GtkAccelGroup *accel_group)
+GtkWidget *submenu_add_alter(GtkWidget *menu, GCallback func, gpointer data, gint action_keys)
 {
 	GtkWidget *submenu;
+	GtkWidget *item;
 
 	submenu = gtk_menu_new();
 	g_object_set_data(G_OBJECT(submenu), "submenu_data", data);
 
-	submenu_add_alter_item(submenu, func, ALTER_ROTATE_90, accel_group, ']', 0);
-	submenu_add_alter_item(submenu, func, ALTER_ROTATE_90_CC, accel_group, '[', 0);
-	submenu_add_alter_item(submenu, func, ALTER_ROTATE_180, accel_group, 'R', GDK_SHIFT_MASK);
-	submenu_add_alter_item(submenu, func, ALTER_MIRROR, accel_group, 'M', GDK_SHIFT_MASK);
-	submenu_add_alter_item(submenu, func, ALTER_FLIP, accel_group, 'F', GDK_SHIFT_MASK);
-	submenu_add_alter_item(submenu, func, ALTER_DESATURATE, accel_group, 'G', GDK_SHIFT_MASK);
+	submenu_add_alter_item(submenu, func, ALTER_ROTATE_90, action_keys, "RotateCW", ']', 0);
+	submenu_add_alter_item(submenu, func, ALTER_ROTATE_90_CC, action_keys, "RotateCCW", '[', 0);
+	submenu_add_alter_item(submenu, func, ALTER_ROTATE_180, action_keys, "Rotate180", 'R', GDK_SHIFT_MASK);
+	submenu_add_alter_item(submenu, func, ALTER_MIRROR, action_keys, "Mirror", 'M', GDK_SHIFT_MASK);
+	submenu_add_alter_item(submenu, func, ALTER_FLIP, action_keys, "Flip", 'F', GDK_SHIFT_MASK);
+	submenu_add_alter_item(submenu, func, ALTER_DESATURATE, action_keys, "Grayscale", 'G', GDK_SHIFT_MASK);
 
-	if (menu)
-		{
-		GtkWidget *item;
+	item = menu_item_add(menu, _("_Adjust"), NULL, NULL);
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), submenu);
 
-		item = menu_item_add(menu, _("_Adjust"), NULL, NULL);
-		gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), submenu);
-		return item;
-		}
-
-	return submenu;
+	return item;
 }
-
-GtkWidget *submenu_add_alter(GtkWidget *menu, GCallback func, gpointer data)
-{
-	return real_submenu_add_alter(menu, func, data, NULL);
-}
-
 

@@ -18,6 +18,7 @@
 #include "filelist.h"
 #include "layout.h"
 #include "layout_image.h"
+#include "menu.h"
 #include "layout_util.h"
 #include "utilops.h"
 #include "ui_bookmark.h"
@@ -422,8 +423,10 @@ static GtkWidget *vdlist_pop_menu(ViewDirList *vdl, FileData *fd)
 	menu_item_add_divider(menu);
 	menu_item_add_check(menu, _("View as _tree"), FALSE,
 			    G_CALLBACK(vdlist_pop_menu_tree_cb), vdl);
+	menu_item_last_key_action(menu, "FolderTree");
 	menu_item_add_stock(menu, _("Re_fresh"), GTK_STOCK_REFRESH,
 			    G_CALLBACK(vdlist_pop_menu_refresh_cb), vdl);
+	menu_item_last_key_action(menu, "Refresh");
 
 	return menu;
 }

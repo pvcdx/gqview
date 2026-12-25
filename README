@@ -53,6 +53,7 @@ homepage: http://gqview.sourceforge.net
     + Add a histogram (G key).
     + Find duplicates can ignore rotation. The first search by similarity
       takes longer once, because saved image data is made again.
+    + Show the shortcut keys in right click menus.
 
   Changes in 2.2.0:
 

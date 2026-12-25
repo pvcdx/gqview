@@ -998,38 +998,50 @@ static GtkWidget *search_result_menu(SearchData *sd, gint on_row, gint empty)
 	menu = popup_menu_short_lived();
 	menu_item_add_sensitive(menu, _("_View"), on_row,
 				G_CALLBACK(sr_menu_view_cb), sd);
+	menu_item_last_key(menu, GDK_Return, 0);
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, on_row,
 				      G_CALLBACK(sr_menu_viewnew_cb), sd);
-	menu_item_add_sensitive(menu, _("Compare _images"), on_row,
+	menu_item_last_key(menu, 'V', 0);
+	menu_item_add_sensitive(menu, _("Compare ima_ges"), on_row,
 				G_CALLBACK(sr_menu_compare_cb), sd);
 	menu_item_add_divider(menu);
 	menu_item_add_sensitive(menu, _("Select all"), !empty,
 				G_CALLBACK(sr_menu_select_all_cb), sd);
+	menu_item_last_key(menu, 'A', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("Select none"), !empty,
 				G_CALLBACK(sr_menu_select_none_cb), sd);
+	menu_item_last_key(menu, 'A', GDK_CONTROL_MASK | GDK_SHIFT_MASK);
 	menu_item_add_divider(menu);
-	submenu_add_edit(menu, &item, G_CALLBACK(sr_menu_edit_cb), sd);
+	submenu_add_edit(menu, &item, G_CALLBACK(sr_menu_edit_cb), sd, FALSE);
 	if (!on_row) gtk_widget_set_sensitive(item, FALSE);
 	menu_item_add_stock_sensitive(menu, _("_Properties"), GTK_STOCK_PROPERTIES, on_row,
 				      G_CALLBACK(sr_menu_info_cb), sd);
+	menu_item_last_key(menu, 'P', GDK_CONTROL_MASK);
 	menu_item_add_stock_sensitive(menu, _("Add to new collection"), GTK_STOCK_INDEX, on_row,
 				      G_CALLBACK(sr_menu_collection_cb), sd);
+	menu_item_last_key(menu, 'C', 0);
 	menu_item_add_stock_sensitive(menu, _("Print..."), GTK_STOCK_PRINT, on_row,
 				      G_CALLBACK(sr_menu_print_cb), sd);
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("_Copy..."), GTK_STOCK_COPY, on_row,
 				      G_CALLBACK(sr_menu_copy_cb), sd);
+	menu_item_last_key(menu, 'C', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Move..."), on_row,
 				G_CALLBACK(sr_menu_move_cb), sd);
+	menu_item_last_key(menu, 'M', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Rename..."), on_row,
 				G_CALLBACK(sr_menu_rename_cb), sd);
+	menu_item_last_key(menu, 'R', GDK_CONTROL_MASK);
 	menu_item_add_stock_sensitive(menu, _("_Delete..."), GTK_STOCK_DELETE, on_row,
 				      G_CALLBACK(sr_menu_delete_cb), sd);
+	menu_item_last_key(menu, 'D', GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("Rem_ove"), GTK_STOCK_REMOVE, on_row,
 				      G_CALLBACK(sr_menu_remove_cb), sd);
+	menu_item_last_key(menu, GDK_Delete, 0);
 	menu_item_add_stock_sensitive(menu, _("C_lear"), GTK_STOCK_CLEAR, !empty,
 				      G_CALLBACK(sr_menu_clear_cb), sd);
+	menu_item_last_key(menu, GDK_Delete, GDK_CONTROL_MASK);
 
 	return menu;
 }

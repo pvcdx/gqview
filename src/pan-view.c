@@ -2743,17 +2743,21 @@ static GtkWidget *pan_popup_menu(PanWindow *pw)
 
 	menu_item_add_stock(menu, _("Zoom _in"), GTK_STOCK_ZOOM_IN,
 			    G_CALLBACK(pan_zoom_in_cb), pw);
+	menu_item_last_key(menu, '=', 0);
 	menu_item_add_stock(menu, _("Zoom _out"), GTK_STOCK_ZOOM_OUT,
 			    G_CALLBACK(pan_zoom_out_cb), pw);
+	menu_item_last_key(menu, '-', 0);
 	menu_item_add_stock(menu, _("Zoom _1:1"), GTK_STOCK_ZOOM_100,
 			    G_CALLBACK(pan_zoom_1_1_cb), pw);
+	menu_item_last_key(menu, 'Z', 0);
 	menu_item_add_divider(menu);
 
-	submenu_add_edit(menu, &item, G_CALLBACK(pan_edit_cb), pw);
+	submenu_add_edit(menu, &item, G_CALLBACK(pan_edit_cb), pw, FALSE);
 	gtk_widget_set_sensitive(item, active);
 
 	menu_item_add_stock_sensitive(menu, _("_Properties"), GTK_STOCK_PROPERTIES, active,
 				      G_CALLBACK(pan_info_cb), pw);
+	menu_item_last_key(menu, 'P', GDK_CONTROL_MASK);
 
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, active,
 				      G_CALLBACK(pan_new_window_cb), pw);
@@ -2761,12 +2765,16 @@ static GtkWidget *pan_popup_menu(PanWindow *pw)
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("_Copy..."), GTK_STOCK_COPY, active,
 				      G_CALLBACK(pan_copy_cb), pw);
+	menu_item_last_key(menu, 'C', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Move..."), active,
 				G_CALLBACK(pan_move_cb), pw);
+	menu_item_last_key(menu, 'M', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Rename..."), active,
 				G_CALLBACK(pan_rename_cb), pw);
+	menu_item_last_key(menu, 'R', GDK_CONTROL_MASK);
 	menu_item_add_stock_sensitive(menu, _("_Delete..."), GTK_STOCK_DELETE, active,
 				      G_CALLBACK(pan_delete_cb), pw);
+	menu_item_last_key(menu, 'D', GDK_CONTROL_MASK);
 
 	menu_item_add_divider(menu);
 	item = menu_item_add_check(menu, _("Sort by E_xif date"), pw->exif_date_enable,
@@ -2812,14 +2820,17 @@ static GtkWidget *pan_popup_menu(PanWindow *pw)
 	if (pw->fs)
 		{
 		menu_item_add(menu, _("Exit _full screen"), G_CALLBACK(pan_fullscreen_cb), pw);
+		menu_item_last_key(menu, 'F', 0);
 		}
 	else
 		{
 		menu_item_add(menu, _("_Full screen"), G_CALLBACK(pan_fullscreen_cb), pw);
+		menu_item_last_key(menu, 'F', 0);
 		}
 
 	menu_item_add_divider(menu);
 	menu_item_add_stock(menu, _("C_lose window"), GTK_STOCK_CLOSE, G_CALLBACK(pan_close_cb), pw);
+	menu_item_last_key(menu, 'W', GDK_CONTROL_MASK);
 
 	return menu;
 }

@@ -487,30 +487,44 @@ static GtkWidget *compare_popup_menu(CompareWindow *cw)
 	menu = popup_menu_short_lived();
 
 	menu_item_add_stock(menu, _("Zoom _in"), GTK_STOCK_ZOOM_IN, G_CALLBACK(compare_menu_zoom_in_cb), cw);
+	menu_item_last_key(menu, '=', 0);
 	menu_item_add_stock(menu, _("Zoom _out"), GTK_STOCK_ZOOM_OUT, G_CALLBACK(compare_menu_zoom_out_cb), cw);
+	menu_item_last_key(menu, '-', 0);
 	menu_item_add_stock(menu, _("Zoom _1:1"), GTK_STOCK_ZOOM_100, G_CALLBACK(compare_menu_zoom_1_1_cb), cw);
+	menu_item_last_key(menu, 'Z', 0);
 	menu_item_add_stock(menu, _("Fit image to _window"), GTK_STOCK_ZOOM_FIT, G_CALLBACK(compare_menu_zoom_fit_cb), cw);
+	menu_item_last_key(menu, 'X', 0);
 	menu_item_add_divider(menu);
 
 	menu_item_add_check(menu, _("Move and zoom _together"), cw->linked, G_CALLBACK(compare_menu_link_cb), cw);
+	menu_item_last_key(menu, 'L', 0);
 	menu_item_add_check(menu, _("Histo_gram"), cw->histogram, G_CALLBACK(compare_menu_histogram_cb), cw);
+	menu_item_last_key(menu, 'G', 0);
 	menu_item_add_check(menu, _("_Full screen"), cw->fullscreen, G_CALLBACK(compare_menu_fullscreen_cb), cw);
+	menu_item_last_key(menu, 'F', 0);
 	menu_item_add_divider(menu);
 
 	menu_item_add_sensitive(menu, _("_View"), active, G_CALLBACK(compare_menu_view_cb), cw);
+	menu_item_last_key(menu, GDK_Return, 0);
 	menu_item_add_stock_sensitive(menu, _("_Properties"), GTK_STOCK_PROPERTIES, active,
 				      G_CALLBACK(compare_menu_info_cb), cw);
+	menu_item_last_key(menu, 'P', GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 
 	menu_item_add_stock_sensitive(menu, _("_Copy..."), GTK_STOCK_COPY, active,
 				      G_CALLBACK(compare_menu_copy_cb), cw);
+	menu_item_last_key(menu, 'C', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Move..."), active, G_CALLBACK(compare_menu_move_cb), cw);
+	menu_item_last_key(menu, 'M', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Rename..."), active, G_CALLBACK(compare_menu_rename_cb), cw);
+	menu_item_last_key(menu, 'R', GDK_CONTROL_MASK);
 	menu_item_add_stock_sensitive(menu, _("_Delete..."), GTK_STOCK_DELETE, active,
 				      G_CALLBACK(compare_menu_delete_cb), cw);
+	menu_item_last_key(menu, 'D', GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 
 	menu_item_add_stock(menu, _("C_lose window"), GTK_STOCK_CLOSE, G_CALLBACK(compare_menu_close_cb), cw);
+	menu_item_last_key(menu, 'W', GDK_CONTROL_MASK);
 
 	return menu;
 }

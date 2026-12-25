@@ -119,6 +119,22 @@ void menu_item_add_divider(GtkWidget *menu)
 	gtk_widget_show(item);
 }
 
+void menu_item_last_key(GtkWidget *menu, guint key, GdkModifierType mods)
+{
+	GList *list;
+	GList *last;
+	GtkWidget *label;
+
+	if (!key) return;
+
+	list = gtk_container_get_children(GTK_CONTAINER(menu));
+	last = g_list_last(list);
+	label = (last) ? gtk_bin_get_child(GTK_BIN(last->data)) : NULL;
+	g_list_free(list);
+
+	if (label && GTK_IS_ACCEL_LABEL(label)) gtk_accel_label_set_accel(GTK_ACCEL_LABEL(label), key, mods);
+}
+
 GtkWidget *menu_item_add_simple(GtkWidget *menu, const gchar *label,
 				GCallback func, gpointer data)
 {

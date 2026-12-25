@@ -51,5 +51,7 @@ void layout_bars_close(LayoutWindow *lw);
 
 void layout_bars_maint_renamed(LayoutWindow *lw);
 
+void layout_compare_images(LayoutWindow *lw);
+
 
 #endif

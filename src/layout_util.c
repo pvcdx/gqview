@@ -25,6 +25,7 @@
 #include "img-view.h"
 #include "info.h"
 #include "layout_image.h"
+#include "menu.h"
 #include "pan-view.h"
 #include "pixbuf_util.h"
 #include "preferences.h"
@@ -244,7 +245,7 @@ static gint layout_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpointer 
 #endif
 				break;
 			case 'P': case 'p':
-				if (!event->state & GDK_SHIFT_MASK)
+				if (!(event->state & GDK_SHIFT_MASK))
 					{
 					layout_image_slideshow_pause_toggle(lw);
 					}
@@ -317,23 +318,55 @@ static void layout_menu_dupes_cb(GtkAction *action, gpointer data)
 	dupe_window_new(DUPE_MATCH_NAME);
 }
 
-static void layout_menu_compare_cb(GtkAction *action, gpointer data)
+static gint layout_compare_find_cb(gconstpointer a, gconstpointer b)
 {
-	LayoutWindow *lw = data;
-	GList *list;
-	GList *pool;
+	return strcmp((const gchar *)a, (const gchar *)b);
+}
 
-	list = layout_selection_list(lw);
-	if (!list && layout_image_get_path(lw))
+/* The selected files, when the image is one of them. Else the image and what is
+ * next to it, in the collection when it is from one.
+ */
+void layout_compare_images(LayoutWindow *lw)
+{
+	CollectionData *cd;
+	CollectInfo *info;
+	GList *list = NULL;
+	GList *pool;
+	const gchar *path;
+
+	path = layout_image_get_path(lw);
+	cd = layout_image_get_collection(lw, &info);
+	if (cd)
 		{
-		list = g_list_append(NULL, g_strdup(layout_image_get_path(lw)));
+		pool = collection_list_to_path_list(cd->list);
 		}
-	pool = layout_list(lw);
+	else
+		{
+		pool = layout_list(lw);
+		list = layout_selection_list(lw);
+		}
+
+	if (path && !g_list_find_custom(list, path, layout_compare_find_cb))
+		{
+		path_list_free(list);
+		list = g_list_append(NULL, g_strdup(path));
+
+		/* shown, but not from this folder */
+		if (!g_list_find_custom(pool, path, layout_compare_find_cb))
+			{
+			pool = g_list_prepend(pool, g_strdup(path));
+			}
+		}
 
 	compare_window_new(list, pool);
 
 	path_list_free(list);
 	path_list_free(pool);
+}
+
+static void layout_menu_compare_cb(GtkAction *action, gpointer data)
+{
+	layout_compare_images(data);
 }
 
 static void layout_menu_pan_cb(GtkAction *action, gpointer data)
@@ -849,7 +882,7 @@ static GQActionEntry menu_entries[] = {
   { "Search",		GTK_STOCK_FIND,	N_("_Search..."),	"F3",		NULL,	CB(layout_menu_search_cb) },
   { "FindDupes",	GTK_STOCK_FIND,	N_("_Find duplicates..."),"D",		NULL,	CB(layout_menu_dupes_cb) },
   { "PanView",		NULL,		N_("Pan _view"),	"<control>J",	NULL,	CB(layout_menu_pan_cb) },
-  { "Compare",		NULL,		N_("Compare _images"),	"M",		NULL,	CB(layout_menu_compare_cb) },
+  { "Compare",		NULL,		N_("Compare ima_ges"),	"M",		NULL,	CB(layout_menu_compare_cb) },
   { "Print",		GTK_STOCK_PRINT,N_("_Print..."),	"<shift>P",	NULL,	CB(layout_menu_print_cb) },
   { "NewFolder",	NULL,		N_("N_ew folder..."),	"<control>F",	NULL,	CB(layout_menu_dir_cb) },
   { "Copy",		NULL,		N_("_Copy..."),		"<control>C",	NULL,	CB(layout_menu_copy_cb) },
@@ -954,7 +987,7 @@ static void layout_menu_set_accel(LayoutWindow *lw, GtkWidget *item,
 	/* same path GtkUIManager used, so accels files from older versions still apply;
 	 * items without a default key get one too, the user may have assigned a key
 	 */
-	path = g_strconcat("<Actions>/MenuActions/", name, NULL);
+	path = g_strconcat(MENU_ACTION_PATH, name, NULL);
 	gtk_accel_map_add_entry(path, key, mods);
 	gtk_menu_item_set_accel_path(GTK_MENU_ITEM(item), path);
 	g_free(path);

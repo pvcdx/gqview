@@ -1231,60 +1231,77 @@ static GtkWidget *view_popup_menu(ViewWindow *vw)
 	menu = popup_menu_short_lived();
 
 	menu_item_add_stock(menu, _("Zoom _in"), GTK_STOCK_ZOOM_IN, G_CALLBACK(view_zoom_in_cb), vw);
+	menu_item_last_key(menu, '=', 0);
 	menu_item_add_stock(menu, _("Zoom _out"), GTK_STOCK_ZOOM_OUT, G_CALLBACK(view_zoom_out_cb), vw);
+	menu_item_last_key(menu, '-', 0);
 	menu_item_add_stock(menu, _("Zoom _1:1"), GTK_STOCK_ZOOM_100, G_CALLBACK(view_zoom_1_1_cb), vw);
+	menu_item_last_key(menu, 'Z', 0);
 	menu_item_add_stock(menu, _("Fit image to _window"), GTK_STOCK_ZOOM_FIT, G_CALLBACK(view_zoom_fit_cb), vw);
+	menu_item_last_key(menu, 'X', 0);
 	menu_item_add_divider(menu);
 
-	item = submenu_add_edit(menu, NULL, G_CALLBACK(view_edit_cb), vw);
+	item = submenu_add_edit(menu, NULL, G_CALLBACK(view_edit_cb), vw, FALSE);
 
-	submenu_add_alter(menu, G_CALLBACK(view_alter_cb), vw);
+	submenu_add_alter(menu, G_CALLBACK(view_alter_cb), vw, FALSE);
 
 	menu_item_add_stock(menu, _("_Properties"), GTK_STOCK_PROPERTIES, G_CALLBACK(view_info_cb), vw);
+	menu_item_last_key(menu, 'P', GDK_CONTROL_MASK);
 
 	menu_item_add_stock(menu, _("View in _new window"), GTK_STOCK_NEW, G_CALLBACK(view_new_window_cb), vw);
 
 	menu_item_add_divider(menu);
 	menu_item_add_stock(menu, _("_Copy..."), GTK_STOCK_COPY, G_CALLBACK(view_copy_cb), vw);
+	menu_item_last_key(menu, 'C', GDK_CONTROL_MASK);
 	menu_item_add(menu, _("_Move..."), G_CALLBACK(view_move_cb), vw);
+	menu_item_last_key(menu, 'M', GDK_CONTROL_MASK);
 	menu_item_add(menu, _("_Rename..."), G_CALLBACK(view_rename_cb), vw);
+	menu_item_last_key(menu, 'R', GDK_CONTROL_MASK);
 	menu_item_add_stock(menu, _("_Delete..."), GTK_STOCK_DELETE, G_CALLBACK(view_delete_cb), vw);
+	menu_item_last_key(menu, 'D', GDK_CONTROL_MASK);
 
 	menu_item_add_divider(menu);
 
 	if (vw->ss)
 		{
 		menu_item_add(menu, _("_Stop slideshow"), G_CALLBACK(view_slideshow_stop_cb), vw);
+		menu_item_last_key(menu, 'S', 0);
 		if (slideshow_paused(vw->ss))
 			{
 			item = menu_item_add(menu, _("Continue slides_how"),
 					     G_CALLBACK(view_slideshow_pause_cb), vw);
+			menu_item_last_key(menu, 'P', 0);
 			}
 		else
 			{
 			item = menu_item_add(menu, _("Pause slides_how"),
 					     G_CALLBACK(view_slideshow_pause_cb), vw);
+			menu_item_last_key(menu, 'P', 0);
 			}
 		}
 	else
 		{
 		item = menu_item_add(menu, _("_Start slideshow"), G_CALLBACK(view_slideshow_start_cb), vw);
+		menu_item_last_key(menu, 'S', 0);
 		gtk_widget_set_sensitive(item, (vw->list != NULL) || view_window_contains_collection(vw));
 		item = menu_item_add(menu, _("Pause slides_how"), G_CALLBACK(view_slideshow_pause_cb), vw);
+		menu_item_last_key(menu, 'P', 0);
 		gtk_widget_set_sensitive(item, FALSE);
 		}
 
 	if (vw->fs)
 		{
 		menu_item_add(menu, _("Exit _full screen"), G_CALLBACK(view_fullscreen_cb), vw);
+		menu_item_last_key(menu, 'F', 0);
 		}
 	else
 		{
 		menu_item_add(menu, _("_Full screen"), G_CALLBACK(view_fullscreen_cb), vw);
+		menu_item_last_key(menu, 'F', 0);
 		}
 
 	menu_item_add_divider(menu);
 	menu_item_add_stock(menu, _("C_lose window"), GTK_STOCK_CLOSE, G_CALLBACK(view_close_cb), vw);
+	menu_item_last_key(menu, 'W', GDK_CONTROL_MASK);
 
 	return menu;
 }

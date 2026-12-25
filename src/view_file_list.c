@@ -406,25 +406,31 @@ static GtkWidget *vflist_pop_menu(ViewFileList *vfl, FileData *fd)
 	g_signal_connect(G_OBJECT(menu), "destroy",
 			 G_CALLBACK(vflist_popup_destroy_cb), vfl);
 
-	submenu_add_edit(menu, &item, G_CALLBACK(vflist_pop_menu_edit_cb), vfl);
+	submenu_add_edit(menu, &item, G_CALLBACK(vflist_pop_menu_edit_cb), vfl, TRUE);
 	gtk_widget_set_sensitive(item, active);
 
 	menu_item_add_stock_sensitive(menu, _("_Properties"), GTK_STOCK_PROPERTIES, active,
 				      G_CALLBACK(vflist_pop_menu_info_cb), vfl);
+	menu_item_last_key_action(menu, "Properties");
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, active,
 				      G_CALLBACK(vflist_pop_menu_view_cb), vfl);
-	menu_item_add_sensitive(menu, _("Compare _images"), active,
+	menu_item_add_sensitive(menu, _("Compare ima_ges"), active,
 				G_CALLBACK(vflist_pop_menu_compare_cb), vfl);
+	menu_item_last_key_action(menu, "Compare");
 
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("_Copy..."), GTK_STOCK_COPY, active,
 				      G_CALLBACK(vflist_pop_menu_copy_cb), vfl);
+	menu_item_last_key_action(menu, "Copy");
 	menu_item_add_sensitive(menu, _("_Move..."), active,
 				G_CALLBACK(vflist_pop_menu_move_cb), vfl);
+	menu_item_last_key_action(menu, "Move");
 	menu_item_add_sensitive(menu, _("_Rename..."), active,
 				G_CALLBACK(vflist_pop_menu_rename_cb), vfl);
+	menu_item_last_key_action(menu, "Rename");
 	menu_item_add_stock_sensitive(menu, _("_Delete..."), GTK_STOCK_DELETE, active,
 				G_CALLBACK(vflist_pop_menu_delete_cb), vfl);
+	menu_item_last_key_action(menu, "Delete");
 
 	menu_item_add_divider(menu);
 
@@ -439,9 +445,12 @@ static GtkWidget *vflist_pop_menu(ViewFileList *vfl, FileData *fd)
 
 	menu_item_add_check(menu, _("View as _icons"), FALSE,
 			    G_CALLBACK(vflist_pop_menu_icons_cb), vfl);
+	menu_item_last_key_action(menu, "ViewIcons");
 	menu_item_add_check(menu, _("Show _thumbnails"), vfl->thumbs_enabled,
 			    G_CALLBACK(vflist_pop_menu_thumbs_cb), vfl);
+	menu_item_last_key_action(menu, "Thumbnails");
 	menu_item_add_stock(menu, _("Re_fresh"), GTK_STOCK_REFRESH, G_CALLBACK(vflist_pop_menu_refresh_cb), vfl);
+	menu_item_last_key_action(menu, "Refresh");
 
 	return menu;
 }

@@ -12,6 +12,8 @@
 	* Add a histogram that is shown on the image, with the G key or in the
 	  View menu.
 	* Draw the separators in right click menus, they were empty gaps.
+	* Show the shortcut keys in right click menus.
+	* Fix the P key not pausing the slideshow while Num Lock is on.
 
 Fri Dec 25 2026  GQview 2.2.0
 
