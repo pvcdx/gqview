@@ -6,7 +6,7 @@ DIST_SUBDIRS = src po doc
 man_MANS = gqview.1
 
 readmedir = $(docdir)
-readme_DATA = README COPYING ChangeLog TODO
+readme_DATA = README README.lirc COPYING ChangeLog TODO
 
 desktopdir = $(datadir)/applications
 desktop_DATA = gqview.desktop

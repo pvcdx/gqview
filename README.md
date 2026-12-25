@@ -1,0 +1,97 @@
+# GQview
+
+A small, fast image viewer for Linux and X11: single-click browsing, thumbnails,
+zoom, full screen, slideshows, collections and duplicate search.
+
+This is an unofficial continuation of GQview 2.1.5 by John Ellis, whose last
+release was in December 2006. Version 2.2.0 moves it from GTK2 to GTK3, fixes
+security bugs in the EXIF and raw file code, and brings back remote control
+support through LIRC.
+
+![GQview main window](.github/screenshot.png)
+
+## Features
+
+- Folder list or tree, with files as a list or as thumbnails
+- Copy, move, rename and delete, including several files at once
+- Full screen, slideshow, and zoom with panning
+- Collections: saved sets of images from any folder
+- Find duplicates by name, size, date, dimensions or similar content
+- Search by name, size, date, dimensions, similarity or keywords
+- EXIF display, and the embedded JPEG previews in raw files
+- Pan view: a whole folder as a timeline, calendar or grid
+- Printing, and your own commands for external editors
+- LIRC remote control (optional)
+
+## Building
+
+You need GTK 3.22 or newer, a C compiler, autoconf, automake, gettext and
+pkg-config. On Debian and Ubuntu:
+
+```sh
+sudo apt install build-essential autoconf automake gettext pkg-config libgtk-3-dev
+sudo apt install liblirc-dev   # optional, for remote control
+```
+
+Then, in a clone of this repository:
+
+```sh
+autoreconf -fi
+./configure
+make
+sudo make install
+```
+
+Skip `autoreconf` when building from a release tarball. `make uninstall` removes
+the program again. Translations and the built-in help only work once GQview is
+installed.
+
+| Option | Effect |
+|---|---|
+| `--prefix=DIR` | Install somewhere other than `/usr/local` |
+| `--disable-lirc` | Build without remote control, even if LIRC is installed |
+| `--without-lcms` | Build without color profiles |
+
+Color profiles need the old lcms 1 library. Most current distributions only have
+lcms 2, which is not supported, so there GQview is built without them.
+
+## Using it
+
+```sh
+gqview                    # current folder
+gqview ~/Pictures         # a folder or an image
+gqview --help             # all options
+```
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| Page Down / Page Up | Next / previous image | `F` | Full screen |
+| `=` / `-` | Zoom in / out | `S` | Slideshow |
+| `Z` / `X` | Original size / fit window | `D` | Find duplicates |
+| `Ctrl+I` / `Ctrl+L` | Thumbnails / list | `F3` | Search |
+| `Ctrl+E` | EXIF sidebar | `Ctrl+J` | Pan view |
+
+The full list is in [README](README) and under Help > Keyboard shortcuts. To
+change a shortcut, edit `~/.gqview/accels` while GQview is closed.
+
+For remote controls, see [README.lirc](README.lirc). The manual is in [doc](doc).
+
+## Changed since 2.1.5
+
+- GTK3 instead of GTK2
+- "Set as wallpaper" is gone
+- Shortcuts can no longer be changed by pressing a key over a menu item
+
+[ChangeLog](ChangeLog) has the details. Settings, collections and shortcuts from
+2.1.5 are kept in the same place, `~/.gqview`.
+
+Not yet tried on Wayland, with a real remote control, or on real HiDPI and
+multi-monitor setups. Reports are welcome.
+
+## Credits and license
+
+GQview was written by John Ellis, with many translators and contributors listed
+in [README](README). LIRC support is based on a patch by Matteo Beniamino.
+
+Released under the GNU General Public License, see [COPYING](COPYING). There is
+no warranty of any kind.

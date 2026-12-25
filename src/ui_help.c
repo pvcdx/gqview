@@ -39,6 +39,17 @@
 
 #define SCROLL_MARKNAME "scroll_point"
 
+static gboolean help_window_scroll_idle_cb(gpointer data)
+{
+	GtkTextView *text = data;
+	GtkTextMark *mark;
+
+	mark = gtk_text_buffer_get_mark(gtk_text_view_get_buffer(text), SCROLL_MARKNAME);
+	if (mark) gtk_text_view_scroll_to_mark(text, mark, 0.0, TRUE, 0, 0);
+
+	return FALSE;
+}
+
 static void help_window_scroll(GtkWidget *text, const gchar *key)
 {
 	gchar *needle;
@@ -80,6 +91,12 @@ static void help_window_scroll(GtkWidget *text, const gchar *key)
 			mark = gtk_text_buffer_create_mark(buffer, SCROLL_MARKNAME, &iter, FALSE);
 			}
 		gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(text), mark, 0.0, TRUE, 0, 0);
+
+		/* GTK3 scrolls to the wrong place while a new window still gets its
+		 * final size, so do it again when that has settled
+		 */
+		g_idle_add_full(G_PRIORITY_LOW, help_window_scroll_idle_cb,
+				g_object_ref(text), g_object_unref);
 		}
 
 	g_free(needle);

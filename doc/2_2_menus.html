@@ -100,11 +100,6 @@ file selection.</P>
 preferences.</P>
 <P STYLE="margin-left: 0.79in"><B>Thumbnail maintenance</B>: Opens a
 dialog with utilities to manage cached thumbnails and keywords data.</P>
-<P STYLE="margin-left: 0.79in"><B>Set as wallpaper</B>: Renders the
-current image to the root window (desktop). The resulting image will
-be tiled to fit the root window if zoom is not set to <U>fit to
-window</U>; when zoom is set to <U>fit to window</U>, the image will
-be scaled to fill the root window.</P>
 <P><U>View menu</U></P>
 <P STYLE="margin-left: 0.79in"><B>Zoom in</B>: Increases the zoom by
 one increment, resulting in a larger image.</P>
@@ -188,19 +183,19 @@ application is not running</B>:</P>
 find the line corresponding to the menu item</SPAN> to change. For
 example the File menu Quit line originally looks like this:</P>
 <P STYLE="margin-left: 0.79in"><CODE><SPAN STYLE="text-decoration: none">;
-(gtk_accel_path &quot;&lt;main&gt;/File/Quit&quot; &quot;&lt;Control&gt;q&quot;)</SPAN></CODE></P>
+(gtk_accel_path &quot;&lt;Actions&gt;/MenuActions/Quit&quot; &quot;&lt;Primary&gt;q&quot;)</SPAN></CODE></P>
 <P STYLE="text-decoration: none">To change this menu's keyboard
 shortcut, first remove the leading semicolon (;), removing the
 semicolon will tell GQview that this menu item has been customized.
 Then change the keyboard shortcut defined by the text in quotes at
 the end of the line, be sure to only change the text within the
-quotes; in this case the text &ldquo;&lt;control&gt;q&rdquo;. For
+quotes; in this case the text &ldquo;&lt;Primary&gt;q&rdquo;. For
 example changing the shortcut associated with Quit to the Q key will
 result in this line:</P>
 <P STYLE="margin-left: 0.79in"><CODE><SPAN STYLE="text-decoration: none">(gtk_accel_path
-&quot;&lt;main&gt;/File/Quit&quot; &quot;q&quot;)</SPAN></CODE></P>
+&quot;&lt;Actions&gt;/MenuActions/Quit&quot; &quot;q&quot;)</SPAN></CODE></P>
 <P STYLE="text-decoration: none">Please note the removed semicolon
-and the change of &ldquo;&lt;control&gt;q&rdquo; to &ldquo;q&rdquo;,
+and the change of &ldquo;&lt;Primary&gt;q&rdquo; to &ldquo;q&rdquo;,
 be careful not to change any of the other text on the line or GQview
 may ignore the customization. The keyboard modifiers and their
 respective text are listed below:</P>

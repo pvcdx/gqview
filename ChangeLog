@@ -27,6 +27,10 @@ Fri Dec 25 2026  GQview 2.2.0
 	  SET_ZOOM now uses the number given.
 	* Builds with current compilers without warnings (-Wall).
 	* Windows: window geometry is saved.
+	* Help menu: find the manual and README again, and open the README at
+	  the chosen section.
+	* Makefile.am: add gtk3compat.h, so 'make dist' tarballs build.
+	* Manual, README, spec and desktop files brought up to date.
 
 Sat Dec  2 20:47:12 2006  John Ellis  <johne@verizon.net>
 

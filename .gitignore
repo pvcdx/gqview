@@ -22,6 +22,9 @@ Makefile.in
 /depcomp
 /install-sh
 /missing
+/INSTALL
+/configure~
+/gqview-*.tar.gz
 /po/POTFILES
 /src/ui_icons.h
 /src/icons/icons_inline.h
