@@ -32,6 +32,7 @@
 #include "format_fuji.h"
 #include "format_nikon.h"
 #include "format_olympus.h"
+#include "format_preview.h"
 
 
 /* so that debugging is honored */
@@ -60,6 +61,7 @@ static FormatRawEntry format_raw_list[] = {
 	FORMAT_RAW_NIKON,
 	FORMAT_RAW_OLYMPUS,
 	FORMAT_RAW_PENTAX,
+	FORMAT_RAW_PREVIEW,
 	{ NULL, 0, 0, NULL, 0, 0, NULL, NULL, NULL }
 };
 
@@ -312,7 +314,7 @@ gint format_raw_img_exif_offsets_fd(int fd, const gchar *path,
 				    unsigned char *header_data, const guint header_len,
 				    guint *image_offset, guint *exif_offset)
 {
-	FormatRawEntry *entry;
+	FormatRawEntry *entry = NULL;
 	void *map_data = NULL;
 	size_t map_len = 0;
 	struct stat st;
@@ -323,6 +325,7 @@ gint format_raw_img_exif_offsets_fd(int fd, const gchar *path,
 	/* given image pathname, first do simple (and fast) file extension test */
 	if (path)
 		{
+		gint tiff;
 		const gchar *ext;
 		gint match = FALSE;
 		gint i;
@@ -338,11 +341,20 @@ gint format_raw_img_exif_offsets_fd(int fd, const gchar *path,
 			    strcasecmp(format_raw_list[i].extension, ext) == 0)
 				{
 				match = TRUE;
+				if (format_raw_list[i].magic_type == FORMAT_RAW_MATCH_EXTENSION)
+					{
+					entry = &format_raw_list[i];
+					}
 				}
 			i++;
 			}
 
 		if (!match) return FALSE;
+
+		tiff = (header_len > 8 &&
+			(memcmp(header_data, "II\x2a\x00", 4) == 0 ||
+			 memcmp(header_data, "MM\x00\x2a", 4) == 0));
+		if (entry && !tiff) return FALSE;
 
 		if (debug) printf("RAW file parser extension match\n");
 		}
@@ -351,7 +363,7 @@ gint format_raw_img_exif_offsets_fd(int fd, const gchar *path,
 	 * when the target is a tiff file it should be mmaped prior to format_raw_find as
 	 * the make field data may not always be within header_data + header_len
 	 */ 
-	entry = format_raw_find(header_data, header_len);
+	if (!entry) entry = format_raw_find(header_data, header_len);
 
 	if (!entry || !entry->func_parse) return FALSE;
 

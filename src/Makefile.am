@@ -101,6 +101,8 @@ gqview_SOURCES = \
 	format_nikon.h	\
 	format_olympus.c	\
 	format_olympus.h	\
+	format_preview.c	\
+	format_preview.h	\
 	format_raw.c	\
 	format_raw.h	\
 	gtk3compat.h	\
