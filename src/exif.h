@@ -79,6 +79,7 @@ typedef struct _ExifData ExifData;
 struct _ExifData
 {
 	GList *items;	/* list of (ExifItem *) */
+	gint upright;	/* the image loader already applies the orientation */
 };
 
 typedef struct _ExifRational ExifRational;

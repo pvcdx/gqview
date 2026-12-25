@@ -72,8 +72,9 @@ GQview finds it at the next start, no rebuild needed. On Ubuntu 24.04:
 | HEIC (iPhone photos) | `heif-gdk-pixbuf libheif-plugin-libde265` |
 | SVG | `librsvg2-common` |
 
-Package names differ in other distributions. Embedded color profiles
-are read from all of these except SVG, EXIF data only from WebP.
+Package names differ in other distributions. EXIF data and
+embedded color profiles are read from all of these except SVG. HDR images are
+shown without HDR.
 
 ## Using it
 

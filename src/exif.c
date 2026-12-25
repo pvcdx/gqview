@@ -69,6 +69,7 @@
 #include "intl.h"
 
 #include "exif.h"
+#include "color-cicp.h"
 
 #include "format_raw.h"
 #include "ui_fileops.h"
@@ -1221,8 +1222,8 @@ static gint exif_webp_parse(ExifData *exif, unsigned char *data, guint size,
 	return (have_exif || have_color) ? 0 : -1;
 }
 
-/* refuse to unpack more than this, real profiles are much smaller */
-#define EXIF_PNG_PROFILE_MAX (16 * 1024 * 1024)
+/* refuse to unpack or copy more than this, real data is much smaller */
+#define EXIF_CONTAINER_DATA_MAX (16 * 1024 * 1024)
 
 /* returns unpacked zlib data, or NULL when it is damaged or too large */
 static unsigned char *exif_png_inflate(unsigned char *data, guint size, guint *out_len)
@@ -1245,7 +1246,7 @@ static unsigned char *exif_png_inflate(unsigned char *data, guint size, guint *o
 					     G_CONVERTER_INPUT_AT_END,
 					     &bytes_read, &bytes_written, NULL);
 		if (result == G_CONVERTER_ERROR ||
-		    out->len + bytes_written > EXIF_PNG_PROFILE_MAX) break;
+		    out->len + bytes_written > EXIF_CONTAINER_DATA_MAX) break;
 
 		g_byte_array_append(out, buf, bytes_written);
 		data += bytes_read;
@@ -1467,6 +1468,11 @@ static gint exif_png_parse(ExifData *exif, unsigned char *data, guint size,
          iprp
            ipco            list of properties, "colr" is the color one
            ipma (full)     which properties belong to which image
+         iinf (full)
+           infe (full)     type of each item, "Exif" is the exif data
+         iref (full)       "cdsc" tells which image that data describes
+         iloc (full)       where the data of each item is
+         idat              may hold the data of small items
  */
 typedef struct _ExifBox ExifBox;
 struct _ExifBox
@@ -1541,10 +1547,12 @@ static gint exif_heif_is_profile(ExifBox *box)
 }
 
 /* Looks through one ipma box for the color profile of image id. Sets
- * found_color when the image has any color property at all.
+ * found_color when the image has any color property at all, and nclx when
+ * its color space is given as code points.
  */
 static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
-				   ExifBox *profile, gint *found_color)
+				   ExifBox *profile, gint *found_color,
+				   ExifBox *nclx, gint *listed)
 {
 	unsigned char *p = ipma->data;
 	guint size = ipma->size;
@@ -1577,6 +1585,8 @@ static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
 			{
 			guint i;
 
+			*listed = TRUE;
+
 			for (i = 0; i < count; i++)
 				{
 				guint n;
@@ -1591,8 +1601,13 @@ static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
 					{
 					*found_color = TRUE;
 					if (exif_heif_is_profile(profile)) return TRUE;
+					if (profile->size >= 8 &&
+					    memcmp(profile->data, "nclx", 4) == 0) *nclx = *profile;
 					}
 				}
+
+			/* an image is only listed once */
+			return FALSE;
 			}
 
 		offset += count * index_size;
@@ -1602,50 +1617,31 @@ static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
 	return FALSE;
 }
 
-static gint exif_heif_parse(ExifData *exif, unsigned char *data, guint size,
-			    gint parse_color)
+static gint exif_heif_parse_color(ExifData *exif, ExifBox *meta, guint32 id)
 {
-	ExifBox meta;
 	ExifBox iprp;
 	ExifBox ipco;
 	ExifBox box;
+	ExifBox nclx = { NULL, NULL, 0 };
 	guint offset;
-	guint32 id;
-	unsigned char *profile;
+	guchar *profile;
+	guint length = 0;
 	gint found = FALSE;
 	gint found_color = FALSE;
+	gint listed = FALSE;
 
-	if (size < 12 || memcmp(data + 4, "ftyp", 4) != 0) return -2;
-
-	/* only the color profile is read for now */
-	if (!parse_color) return -1;
-
-	if (!exif_box_find(data, size, "meta", &meta) || meta.size < 4) return -1;
-	meta.data += 4;
-	meta.size -= 4;
-
-	if (!exif_box_find(meta.data, meta.size, "pitm", &box) || box.size < 6) return -1;
-	if (box.data[0] == 0)
-		{
-		id = exif_byte_get_int16(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
-		}
-	else
-		{
-		if (box.size < 8) return -1;
-		id = exif_byte_get_int32(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
-		}
-
-	if (!exif_box_find(meta.data, meta.size, "iprp", &iprp) ||
-	    !exif_box_find(iprp.data, iprp.size, "ipco", &ipco)) return -1;
+	if (!exif_box_find(meta->data, meta->size, "iprp", &iprp) ||
+	    !exif_box_find(iprp.data, iprp.size, "ipco", &ipco)) return FALSE;
 
 	offset = 0;
-	while (!found && exif_box_next(iprp.data, iprp.size, &offset, &box))
+	while (!found && !listed && exif_box_next(iprp.data, iprp.size, &offset, &box))
 		{
 		if (memcmp(box.type, "ipma", 4) == 0)
 			{
 			ExifBox colr;
 
-			found = exif_heif_find_profile(&box, &ipco, id, &colr, &found_color);
+			found = exif_heif_find_profile(&box, &ipco, id, &colr,
+						       &found_color, &nclx, &listed);
 			if (found) box = colr;
 			}
 		}
@@ -1662,11 +1658,290 @@ static gint exif_heif_parse(ExifData *exif, unsigned char *data, guint size,
 			}
 		}
 
-	if (!found) return -1;
+	if (found)
+		{
+		length = box.size - 4;
+		profile = g_malloc(length);
+		memcpy(profile, box.data + 4, length);
+		}
+	else if (nclx.data)
+		{
+		profile = color_cicp_to_icc(exif_byte_get_int16(nclx.data + 4, EXIF_BYTE_ORDER_MOTOROLA),
+					    exif_byte_get_int16(nclx.data + 6, EXIF_BYTE_ORDER_MOTOROLA),
+					    &length);
+		if (!profile) return FALSE;
+		}
+	else
+		{
+		return FALSE;
+		}
 
-	profile = g_malloc(box.size - 4);
-	memcpy(profile, box.data + 4, box.size - 4);
-	exif_add_color_profile(exif, profile, box.size - 4);
+	exif_add_color_profile(exif, profile, length);
+	return TRUE;
+}
+
+/* reads a number of 0, 2, 4 or 8 bytes and moves offset past it */
+static gint exif_heif_number(ExifBox *box, guint *offset, guint bytes, guint *value)
+{
+	unsigned char *p;
+
+	if (!exif_range_ok(box->size, *offset, bytes)) return FALSE;
+	p = box->data + *offset;
+	*offset += bytes;
+
+	switch (bytes)
+		{
+		case 0:
+			*value = 0;
+			break;
+		case 2:
+			*value = exif_byte_get_int16(p, EXIF_BYTE_ORDER_MOTOROLA);
+			break;
+		case 4:
+			*value = exif_byte_get_int32(p, EXIF_BYTE_ORDER_MOTOROLA);
+			break;
+		case 8:
+			/* files are never this large here */
+			if (exif_byte_get_int32(p, EXIF_BYTE_ORDER_MOTOROLA) != 0) return FALSE;
+			*value = exif_byte_get_int32(p + 4, EXIF_BYTE_ORDER_MOTOROLA);
+			break;
+		default:
+			return FALSE;
+		}
+
+	return TRUE;
+}
+
+/* TRUE when item id holds data that describes the image */
+static gint exif_heif_describes(ExifBox *meta, guint32 id, guint32 image)
+{
+	ExifBox iref;
+	ExifBox ref;
+	guint offset = 4;
+	guint id_size;
+
+	if (!exif_box_find(meta->data, meta->size, "iref", &iref) || iref.size < 4) return FALSE;
+	id_size = (iref.data[0] == 0) ? 2 : 4;
+
+	while (exif_box_next(iref.data, iref.size, &offset, &ref))
+		{
+		guint p = 0;
+		guint from, count, to;
+
+		if (memcmp(ref.type, "cdsc", 4) != 0 ||
+		    !exif_heif_number(&ref, &p, id_size, &from) ||
+		    !exif_heif_number(&ref, &p, 2, &count) ||
+		    from != id) continue;
+
+		while (count > 0 && exif_heif_number(&ref, &p, id_size, &to))
+			{
+			if (to == image) return TRUE;
+			count--;
+			}
+		}
+
+	return FALSE;
+}
+
+/* number of exif items to look at, real files have one or two */
+#define EXIF_HEIF_ITEMS_MAX 64
+
+/* finds the exif item of the image, or the first one if none says so */
+static gint exif_heif_find_exif(ExifBox *meta, guint32 image, guint32 *id)
+{
+	ExifBox iinf;
+	ExifBox infe;
+	guint offset;
+	guint count = 0;
+	gint found = FALSE;
+
+	if (!exif_box_find(meta->data, meta->size, "iinf", &iinf) || iinf.size < 4) return FALSE;
+
+	/* version and flags, then the number of entries */
+	offset = (iinf.data[0] == 0) ? 6 : 8;
+
+	while (count < EXIF_HEIF_ITEMS_MAX && exif_box_next(iinf.data, iinf.size, &offset, &infe))
+		{
+		guint p = 4;
+		guint n;
+		guint protection;
+
+		/* older versions do not have a type */
+		if (memcmp(infe.type, "infe", 4) != 0 ||
+		    infe.size < 4 || infe.data[0] < 2 ||
+		    !exif_heif_number(&infe, &p, (infe.data[0] == 2) ? 2 : 4, &n) ||
+		    !exif_heif_number(&infe, &p, 2, &protection) ||
+		    protection != 0 ||
+		    !exif_range_ok(infe.size, p, 4) ||
+		    memcmp(infe.data + p, "Exif", 4) != 0) continue;
+
+		count++;
+		if (exif_heif_describes(meta, n, image))
+			{
+			*id = n;
+			return TRUE;
+			}
+		if (!found)
+			{
+			*id = n;
+			found = TRUE;
+			}
+		}
+
+	return found;
+}
+
+/* returns a copy of the data of an item, it can be in several pieces */
+static guchar *exif_heif_item_data(ExifBox *file, ExifBox *meta, guint32 id, guint *len)
+{
+	ExifBox iloc;
+	guint p = 4;
+	guint version;
+	guint offset_size, length_size, base_size, index_size;
+	guint items;
+
+	if (!exif_box_find(meta->data, meta->size, "iloc", &iloc) || iloc.size < 6) return NULL;
+
+	version = iloc.data[0];
+	if (version > 2) return NULL;
+
+	offset_size = iloc.data[p] >> 4;
+	length_size = iloc.data[p] & 0x0f;
+	base_size = iloc.data[p + 1] >> 4;
+	index_size = (version > 0) ? iloc.data[p + 1] & 0x0f : 0;
+	p += 2;
+
+	if (!exif_heif_number(&iloc, &p, (version < 2) ? 2 : 4, &items)) return NULL;
+
+	while (items > 0)
+		{
+		ExifBox source = *file;
+		GByteArray *out = NULL;
+		guint item, method = 0, reference, base, pieces;
+
+		if (!exif_heif_number(&iloc, &p, (version < 2) ? 2 : 4, &item) ||
+		    (version > 0 && !exif_heif_number(&iloc, &p, 2, &method)) ||
+		    !exif_heif_number(&iloc, &p, 2, &reference) ||
+		    !exif_heif_number(&iloc, &p, base_size, &base) ||
+		    !exif_heif_number(&iloc, &p, 2, &pieces)) return NULL;
+
+		if (item == id)
+			{
+			/* only data in this file, or in the idat box */
+			method &= 0x0f;
+			if (reference != 0 || method > 1) return NULL;
+			if (method == 1 &&
+			    !exif_box_find(meta->data, meta->size, "idat", &source)) return NULL;
+			out = g_byte_array_new();
+			}
+
+		while (pieces > 0)
+			{
+			guint index, start, length;
+
+			if (!exif_heif_number(&iloc, &p, index_size, &index) ||
+			    !exif_heif_number(&iloc, &p, offset_size, &start) ||
+			    !exif_heif_number(&iloc, &p, length_size, &length)) break;
+
+			if (out)
+				{
+				if (!exif_range_ok(source.size, base, start)) break;
+				start += base;
+				/* no length means everything up to the end */
+				if (length == 0) length = source.size - start;
+				if (!exif_range_ok(source.size, start, length) ||
+				    out->len + length > EXIF_CONTAINER_DATA_MAX) break;
+				g_byte_array_append(out, source.data + start, length);
+				}
+			pieces--;
+			}
+
+		if (out)
+			{
+			if (pieces > 0 || out->len == 0)
+				{
+				g_byte_array_free(out, TRUE);
+				return NULL;
+				}
+			*len = out->len;
+			return g_byte_array_free(out, FALSE);
+			}
+		if (pieces > 0) return NULL;
+
+		items--;
+		}
+
+	return NULL;
+}
+
+static gint exif_heif_parse_exif(ExifData *exif, ExifBox *file, ExifBox *meta, guint32 image,
+				 ExifMarker *list)
+{
+	guint32 id;
+	guchar *data;
+	guint size = 0;
+	guint start;
+	gint res = -1;
+
+	if (!exif_heif_find_exif(meta, image, &id)) return FALSE;
+
+	data = exif_heif_item_data(file, meta, id, &size);
+	if (!data) return FALSE;
+
+	/* the data begins with the distance from here to the tiff header */
+	if (size > 4)
+		{
+		start = exif_byte_get_int32(data, EXIF_BYTE_ORDER_MOTOROLA);
+		if (exif_range_ok(size - 4, start, 1))
+			{
+			res = exif_container_parse_exif(exif, data + 4 + start, size - 4 - start, list);
+			}
+		}
+
+	g_free(data);
+	return (res == 0);
+}
+
+static gint exif_heif_parse(ExifData *exif, unsigned char *data, guint size,
+			    ExifMarker *list, gint parse_color)
+{
+	ExifBox file;
+	ExifBox meta;
+	ExifBox box;
+	guint32 id;
+	gint have_exif;
+	gint have_color = FALSE;
+
+	if (size < 12 || memcmp(data + 4, "ftyp", 4) != 0) return -2;
+
+	file.type = NULL;
+	file.data = data;
+	file.size = size;
+
+	if (!exif_box_find(data, size, "meta", &meta) || meta.size < 4) return -1;
+	meta.data += 4;
+	meta.size -= 4;
+
+	if (!exif_box_find(meta.data, meta.size, "pitm", &box) || box.size < 6) return -1;
+	if (box.data[0] == 0)
+		{
+		id = exif_byte_get_int16(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
+		}
+	else
+		{
+		if (box.size < 8) return -1;
+		id = exif_byte_get_int32(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
+		}
+
+	have_exif = exif_heif_parse_exif(exif, &file, &meta, id, list);
+	if (parse_color) have_color = exif_heif_parse_color(exif, &meta, id);
+
+	if (!have_exif && !have_color) return -1;
+
+	/* These formats have their own rotation, which decoders apply. The exif
+	 * orientation repeats it for information only.
+	 */
+	exif->upright = TRUE;
 	return 0;
 }
 
@@ -1767,6 +2042,7 @@ ExifData *exif_read(const gchar *path, gint parse_color_profile)
 				  ExifKnownMarkersList,
 				  parse_color_profile)) == -2 &&
 	    (res = exif_heif_parse(exif, (unsigned char *)f, size,
+				   ExifKnownMarkersList,
 				   parse_color_profile)) == -2)
 		{
 		res = exif_tiff_parse(exif, (unsigned char *)f, size, ExifKnownMarkersList);
