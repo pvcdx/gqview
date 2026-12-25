@@ -33,6 +33,18 @@
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
 
+#ifdef HAVE_LIRC
+#include <lirc/lirc_client.h>
+#include <ctype.h>	/* for isspace() */
+#include <fcntl.h>	/* for fcntl() */
+#include <unistd.h>	/* for getpid() */
+
+int lirc_fd=-1;
+struct lirc_config *config=NULL;
+guint input_tag;
+GIOChannel *gio_chan;
+#endif
+
 
 static GtkWidget *layout_image_pop_menu(LayoutWindow *lw);
 static void layout_image_set_buttons(LayoutWindow *lw);
@@ -321,6 +333,191 @@ static gint layout_image_full_screen_key_press_cb(GtkWidget *widget, GdkEventKey
 
 	return stop_signal;
 }
+
+#ifdef HAVE_LIRC
+
+/*
+ *-----------------------------------------------------------------------------
+ * LIRC callback
+ *-----------------------------------------------------------------------------
+ */
+
+void lirc_cleanup()
+{
+	if(config)
+	{
+		gtk_input_remove(input_tag);
+		lirc_freeconfig(config);
+		config=NULL;
+	}
+	if(lirc_fd!=-1)
+	{
+		lirc_deinit();
+		lirc_fd=-1;
+	}
+	if (gio_chan)
+	{
+		g_io_channel_close(gio_chan);
+	}
+}
+
+gboolean lirc_input_callback(GIOChannel *source, GIOCondition condition,
+			     gpointer data)
+{
+	LayoutWindow *lw = data;
+	char *code;
+	char *c;
+	char *ptr;
+	int ret;
+	int n;
+	gfloat f;
+	gint x = 0;
+	gint y = 0;
+
+	while((ret=lirc_nextcode(&code))==0 && code!=NULL)
+	{
+		while((ret=lirc_code2char(config,code,&c))==0 && c!=NULL)
+		{
+			if(strncasecmp("LEFT",c,4)==0)
+			{
+                               	ptr=c+4;
+                                while(isspace(*ptr)) ptr++;
+				n=atoi(ptr);
+
+				if(n<=0) n=1;
+				x -= n;
+			}
+			if(strncasecmp("RIGHT",c,5)==0)
+			{
+                               	ptr=c+5;
+                                while(isspace(*ptr)) ptr++;
+				n=atoi(ptr);
+
+				if(n<=0) n=1;
+				x += n;
+			}
+			if(strncasecmp("UP",c,2)==0)
+			{
+                               	ptr=c+2;
+                                while(isspace(*ptr)) ptr++;
+				n=atoi(ptr);
+
+				if(n<=0) n=1;
+				y -= n;
+			}
+			if(strncasecmp("DOWN",c,4)==0)
+			{
+                               	ptr=c+4;
+                                while(isspace(*ptr)) ptr++;
+				n=atoi(ptr);
+
+				if(n<=0) n=1;
+				y += n;
+			}
+			if(strcasecmp("PREV",c)==0)
+				layout_image_prev(lw);
+			if(strcasecmp("NEXT",c)==0)
+				layout_image_next(lw);
+			if(strncasecmp("ZOOM_IN",c,7)==0)
+			{
+                               	ptr=c+7;
+                                while(isspace(*ptr)) ptr++;
+				f=atoi(ptr)/10;
+
+				if(f<=0) f=get_zoom_increment();
+				layout_image_zoom_adjust(lw,f);
+			}
+			if(strncasecmp("ZOOM_OUT",c,8)==0)
+			{
+                               	ptr=c+8;
+                                while(isspace(*ptr)) ptr++;
+				f=atoi(ptr)/10;
+
+				if(f<=0) f=get_zoom_increment();
+				layout_image_zoom_adjust(lw,-f);
+			}
+			if(strcasecmp("ZOOM_MAX",c)==0)
+				layout_image_zoom_set(lw, 0.0);
+			if(strncasecmp("SET_ZOOM",c,8)==0)
+			{
+                               	ptr=c+8;
+                                while(isspace(*ptr)) ptr++;
+				n=atoi(ptr);
+
+				if(n<=0) n = 1;
+				layout_image_zoom_set(lw, 1.0);
+			}
+			if(strncasecmp("SET_INV_ZOOM",c,12)==0)
+			{
+                               	ptr=c+12;
+                                while(isspace(*ptr)) ptr++;
+				n=atoi(ptr);
+
+				if(n<=0) n = 1;
+				layout_image_zoom_set(lw, -n);
+			}
+			if(strcasecmp("FIRST",c)==0)
+				layout_image_first(lw);
+			if(strcasecmp("LAST",c)==0)
+				layout_image_last(lw);
+			if(strcasecmp("PAUSE",c)==0)
+				layout_image_slideshow_pause_toggle(lw);
+			if(strcasecmp("ROTATE_90",c)==0)
+				layout_image_alter(lw, ALTER_ROTATE_90);
+			if(strcasecmp("ROTATE_90_CC",c)==0)
+				layout_image_alter(lw, ALTER_ROTATE_90_CC);
+			if(strcasecmp("INFO", c)==0)
+				layout_image_overlay_toggle(lw);
+			if(strcasecmp("EXIT", c)==0)
+				exit_gqview();
+
+		}
+		free(code);
+		if(ret==-1) break;
+	}
+	if (x != 0 || y!= 0)
+		{
+		layout_image_scroll(lw, x, y);
+		}
+
+	if(ret==-1)
+	{
+		/* something went badly wrong */
+		fprintf(stderr,_("disconnected from LIRC\n"));
+		lirc_cleanup();
+		return (gboolean)FALSE;
+	}
+	return (gboolean)TRUE;
+}
+
+void layout_image_lirc_init(LayoutWindow *lw)
+{
+	int flags;
+
+	if((lirc_fd=lirc_init("gqview",1))==-1)
+	{
+		fprintf(stderr,_("Could not init LIRC support\n"));
+		return;
+	}
+	if(lirc_readconfig(NULL,&config,NULL)==-1)
+	{
+		lirc_deinit();
+		fprintf(stderr,
+			_("could not read LIRC config file\n"
+			"please read the documentation of LIRC to \n"
+			"know how to create a proper config file\n"));
+		return;
+	}
+	gio_chan = g_io_channel_unix_new(lirc_fd);
+	input_tag=g_io_add_watch(gio_chan, G_IO_IN,
+				 lirc_input_callback, lw);
+	fcntl(lirc_fd,F_SETOWN,getpid());
+	flags=fcntl(lirc_fd,F_GETFL,0);
+	if(flags!=-1) fcntl(lirc_fd,F_SETFL,flags|O_NONBLOCK);
+	fflush(stderr);
+}
+
+#endif /* HAVE_LIRC */
 
 static void layout_image_full_screen_stop_func(FullScreenData *fs, gpointer data)
 {

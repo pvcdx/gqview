@@ -988,6 +988,9 @@ static void parse_command_line(int argc, char *argv[], gchar **path, gchar **fil
 				 strcmp(cmd_line, "--help") == 0)
 				{
 				printf("GQview %s\n", VERSION);
+#ifdef HAVE_LIRC
+				print_term(_("With LIRC support patch by Matteo Beniamino <beniamino@tautologica.org>\n"));
+#endif
 				print_term(_("Usage: gqview [options] [path]\n\n"));
 				print_term(_("valid options are:\n"));
 				print_term(_("  +t, --with-tools           force show of tools\n"));
@@ -1148,11 +1151,8 @@ static void exit_gqview_final(void)
 	if (layout_valid(&lw))
 		{
 		main_window_maximized =  window_maximized(lw->window);
-		if (!main_window_maximized)
-			{
-			layout_geometry_get(NULL, &main_window_x, &main_window_y,
-					    &main_window_w, &main_window_h);
-			}
+		layout_geometry_get(NULL, &main_window_x, &main_window_y,
+				    &main_window_w, &main_window_h);
 		}
 
 	layout_geometry_get_dividers(NULL, &window_hdivider_pos, &window_vdivider_pos);

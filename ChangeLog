@@ -1,3 +1,12 @@
+ver 2.2.0
+	- Apply security hardening to EXIF/TIFF/maker-note/raw parsers (integer-overflow
+	  bounds, zero-count guards, Canon/Fuji over-reads, TIFF loop cap, ICC reassembly,
+	  invalid free in SubjectDistance), format-string fixes, xvpics/rcfile hardening.
+	- Reintroduce LIRC remote-control support (ported from the 2.0.4 patch by
+	  Matteo Beniamino), auto-detected; see README.lirc.
+	- Build fixes for modern toolchains (GCC 10+ -fno-common, libm linking),
+	  docdir packaging, Windows window-geometry save.
+
 Sat Dec  2 20:47:12 2006  John Ellis  <johne@verizon.net>
 
 	* README: Updates.

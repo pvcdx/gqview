@@ -541,7 +541,12 @@ static void canon_mknote_parse_settings(ExifData *exif,
 	i = 0;
 	while (list[i].tag != 0)
 		{
-		if (list[i].tag < len)
+		/* len is the source size in bytes but data is indexed by 16-bit
+		 * word, so a word at index tag occupies bytes [tag*2, tag*2+2):
+		 * require that whole word to be inside the buffer. The original
+		 * "tag < len" test read two bytes past the end on the last entry.
+		 */
+		if ((guint32)list[i].tag * 2 + 2 <= len)
 			{
 			ExifItem *item;
 

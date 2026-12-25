@@ -569,8 +569,23 @@ static guchar *load_xv_thumbnail(gchar *filename, gint *widthp, gint *heightp)
 		return NULL;
 		}
 
+	/* width/height come straight from the file: reject non-positive or
+	 * oversized values so that "width * height" cannot overflow the
+	 * allocation size (which would be followed by an over-long fread).
+	 */
+	if (width < 1 || height < 1 || width > 0xffff || height > 0xffff)
+		{
+		fclose(file);
+		return NULL;
+		}
+
 	data = g_new(guchar, width * height);
-	fread(data, 1, width * height, file);
+	if (fread(data, 1, width * height, file) != (size_t)(width * height))
+		{
+		g_free(data);
+		fclose(file);
+		return NULL;
+		}
 
 	fclose(file);
 	*widthp = width;

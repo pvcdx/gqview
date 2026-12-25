@@ -829,11 +829,26 @@ static gint exif_parse_IFD_entry(ExifData *exif, unsigned char *tiff, guint offs
 			marker->key, count, marker->components);
 		}
 
+	/* guard against an integer overflow in the data_length computation:
+	 * count is attacker-controlled and read directly from the file, so a
+	 * large value could wrap size * count and slip past the bounds test
+	 * below, leading to an out of bounds access in exif_item_copy_data().
+	 */
+	if (ExifFormatList[marker->format].size != 0 &&
+	    count > (G_MAXUINT / ExifFormatList[marker->format].size))
+		{
+		printf("warning: exif tag %s has invalid element count %u, ignored.\n", marker->key, count);
+		return -1;
+		}
+
 	data_length = ExifFormatList[marker->format].size * count;
 	if (data_length > 4)
 		{
 		data_offset = data_val;
-		if (size < data_offset + data_length)
+		/* use subtraction (data_offset, data_length are both bounded by
+		 * the guard above and 32 bits) to avoid a wrap in the addition.
+		 */
+		if (data_offset > size || size - data_offset < data_length)
 			{
 			printf("warning: exif tag %s data will overrun end of file, ignored.\n", marker->key);
 			return -1;
@@ -876,14 +891,19 @@ gint exif_parse_IFD_table(ExifData *exif,
 	/* limit damage from infinite loops */
 	if (level > EXIF_TIFF_MAX_LEVELS) return -1;
 
-	/* We should be able to read number of entries in IFD0) */
-	if (size < offset + 2) return -1;
+	/* We should be able to read number of entries in IFD0)
+	 * offset is attacker-controlled (sub-IFD / makernote pointers), so all
+	 * of these range tests are written as subtractions to avoid a wrap in
+	 * the addition that could let an out of range offset slip through.
+	 */
+	if (offset > size || size - offset < 2) return -1;
 
 	count = exif_byte_get_int16(tiff + offset, bo);
 	offset += 2;
 
 	/* Entries and next IFD offset must be readable */
-	if (size < offset + count * EXIF_TIFD_SIZE + 4) return -1;
+	if (size - offset < (guint)count * EXIF_TIFD_SIZE ||
+	    size - offset - (guint)count * EXIF_TIFD_SIZE < 4) return -1;
 
 	for (i = 0; i < count; i++)
 		{
@@ -1054,11 +1074,13 @@ static gint exif_jpeg_parse_color(ExifData *exif, unsigned char *data, guint siz
 		ExifItem *item;
 		unsigned char *cp_data;
 		guint cp_length = 0;
+		guint cp_offset;
 		guint i;
 
 		for (i = 0; i < chunk_count; i++) cp_length += chunk_length[i];
 		cp_data = g_malloc(cp_length);
 
+		cp_offset = 0;
 		for (i = 0; i < chunk_count; i++)
 			{
 			if (chunk_offset[i] == 0)
@@ -1067,7 +1089,12 @@ static gint exif_jpeg_parse_color(ExifData *exif, unsigned char *data, guint siz
 				g_free(cp_data);
 				return FALSE;
 				}
-			memcpy(cp_data, data + chunk_offset[i], chunk_length[i]);
+			/* append each chunk at its running offset; the original
+			 * code always wrote to the start of cp_data, corrupting
+			 * any profile that spanned more than one APP2 segment.
+			 */
+			memcpy(cp_data + cp_offset, data + chunk_offset[i], chunk_length[i]);
+			cp_offset += chunk_length[i];
 			}
 
 		item = exif_item_new(jpeg_color_marker.format, jpeg_color_marker.tag, 1,
@@ -1297,6 +1324,10 @@ gchar *exif_item_get_data_as_text(ExifItem *item)
 	if (!marker) return NULL;
 
 	data = item->data;
+	/* a zero element count leaves data NULL (g_malloc0(0)); return an
+	 * empty string rather than dereferencing it below.
+	 */
+	if (!data || item->elements < 1) return g_strdup("");
 	ne = item->elements;
 	if (ne > EXIF_DATA_AS_TEXT_MAX_COUNT) ne = EXIF_DATA_AS_TEXT_MAX_COUNT;
 	string = g_string_new("");
@@ -1421,6 +1452,10 @@ gchar *exif_item_get_data_as_text(ExifItem *item)
 gint exif_item_get_integer(ExifItem *item, gint *value)
 {
 	if (!item) return FALSE;
+	/* a count of zero (read from the file) leaves data as a zero length
+	 * allocation; reading element [0] below would be out of bounds.
+	 */
+	if (!item->data || item->elements < 1) return FALSE;
 
 	switch (item->format)
 		{
@@ -1458,6 +1493,7 @@ gint exif_get_integer(ExifData *exif, const gchar *key, gint *value)
 ExifRational *exif_item_get_rational(ExifItem *item, gint *sign)
 {
 	if (!item) return NULL;
+	if (!item->data || item->elements < 1) return NULL;
 
 	if (item->format == EXIF_FORMAT_RATIONAL ||
 	    item->format == EXIF_FORMAT_RATIONAL_UNSIGNED)
@@ -1626,7 +1662,11 @@ static gchar *exif_get_formatted_by_key(ExifData *exif, const gchar *key, gint *
 		if ((long)r->num == 0) return g_strdup(_("unknown"));
 
 		n = exif_rational_to_double(r, sign);
-		if (n == 0.0) return _("unknown");
+		/* every other branch returns heap memory that the caller frees,
+		 * so this must g_strdup too; returning the static _("unknown")
+		 * pointer led to an invalid free() in the caller.
+		 */
+		if (n == 0.0) return g_strdup(_("unknown"));
 		return g_strdup_printf("%.3f m", n);
 		}
 	if (strcmp(key, "fFlash") == 0)

@@ -89,12 +89,14 @@ static guint tiff_table(unsigned char *data, const guint len, guint offset, Exif
 	guint count;
 	guint i;
 
-	if (len < offset + 2) return 0;
+	/* subtractions avoid wrapping on an out of range offset read from the file */
+	if (offset > len || len - offset < 2) return 0;
 	if (type < 0 || type > EXIF_FORMAT_COUNT) return 0;
 
 	count = exif_byte_get_int16(data + offset, bo);
 	offset += 2;
-	if (len < offset + count * 12 + 4) return 0;
+	if (len - offset < (guint)count * 12 ||
+	    len - offset - (guint)count * 12 < 4) return 0;
 
 	for (i = 0; i < count; i++)
 		{
@@ -133,12 +135,18 @@ static guint tiff_table(unsigned char *data, const guint len, guint offset, Exif
 	return exif_byte_get_int32(data + offset + count * 12, bo);
 }
 
+/* maximum IFDs to walk when chaining through a TIFF's "next IFD" pointers,
+ * to bound the loop against a self-referential chain in a crafted file.
+ */
+#define FORMAT_TIFF_MAX_IFDS 32
+
 static gint format_tiff_find_tag_data(unsigned char *data, const guint len,
 				      guint tag, ExifFormatType type,
 				      guint *result_offset, guint *result_count)
 {
 	ExifByteOrder bo;
 	guint offset;
+	gint tiff_level = 0;
 
 	if (len < 8) return FALSE;
 
@@ -162,10 +170,15 @@ static gint format_tiff_find_tag_data(unsigned char *data, const guint len,
 
 	offset = exif_byte_get_int32(data + 4, bo);
 
+	/* cap the number of IFDs we will walk: a crafted TIFF whose IFD
+	 * "next" pointer chains back on itself would otherwise loop forever.
+	 */
 	while (offset != 0)
 		{
 		guint ro = 0;
 		guint rc = 0;
+
+		if (tiff_level++ > FORMAT_TIFF_MAX_IFDS) return FALSE;
 
 		offset = tiff_table(data, len, offset, bo, tag, type, &ro, &rc);
 		if (ro != 0)

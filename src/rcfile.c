@@ -416,10 +416,13 @@ void load_options(void)
 		while ((s_buf[c] == ' ' || s_buf[c] == 8) && c < l) c++;
 		s_buf_ptr = s_buf + c;
 		strncpy(value_all, s_buf_ptr, sizeof(value_all));
+		value_all[sizeof(value_all) - 1] = '\0';
 		while (s_buf[c] != 8 && s_buf[c] != ' ' && s_buf[c] != '\n' && c < l) c++;
 		s_buf[c] = '\0';
 		strncpy(option, s_buf, sizeof(option));
+		option[sizeof(option) - 1] = '\0';
 		strncpy(value, s_buf_ptr, sizeof(value));
+		value[sizeof(value) - 1] = '\0';
 
 		/* general options */
 

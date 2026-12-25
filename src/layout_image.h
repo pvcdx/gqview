@@ -15,6 +15,10 @@
 
 GtkWidget *layout_image_new(LayoutWindow *lw, const gchar *path);
 
+#ifdef HAVE_LIRC
+void layout_image_lirc_init(LayoutWindow *lw);
+#endif
+
 void layout_image_set_path(LayoutWindow *lw, const gchar *path);
 void layout_image_set_with_ahead(LayoutWindow *lw, const gchar *path, const gchar *read_ahead_path);
 

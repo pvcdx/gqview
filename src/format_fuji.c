@@ -48,9 +48,13 @@ gint format_fuji_raw(unsigned char *data, const guint len,
 		return FALSE;
 		}
 
-	/* offset to jpeg is embedded at bytes 84-87 */
+	/* offset to jpeg is embedded at bytes 84-87.
+	 * io is read directly from the file; test it as a subtraction so a
+	 * large value cannot wrap "io + 4" and slip past the bounds check,
+	 * leading to an out of bounds read in the memcmp below.
+	 */
 	io = exif_byte_get_int32(data + 84, EXIF_BYTE_ORDER_MOTOROLA);
-	if (io + 4 > len) return FALSE;
+	if (io > len || len - io < 4) return FALSE;
 
 	/* verify jpeg marker */
 	if (memcmp(data + io, "\xff\xd8\xff\xe1", 4) != 0)
