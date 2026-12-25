@@ -14,14 +14,8 @@ e-mail: gqview@users.sourceforge.net
 homepage: http://gqview.sourceforge.net
 
 
- BETA! BETA! BETA! BETA! BETA! BETA! BETA! BETA! BETA! BETA! BETA!
-
- The 2.1.x series are all development releases, and as such may
- contain incredible bugs. Only use if interested in the new features.
-
- The stable release as of this writing is 2.0.0.
-
- BETA! BETA! BETA! BETA! BETA! BETA! BETA! BETA! BETA! BETA! BETA!
+ This is an unofficial continuation of GQview 2.1.5, not a release by
+ John Ellis. Please do not send him bug reports about this version.
 
 
 ======== README contents:
@@ -43,28 +37,25 @@ homepage: http://gqview.sourceforge.net
 
   Optional libraries:
     lcms, for color management support: http://www.littlecms.com
+        (needs lcms 1.x, version 2 is not supported)
         (disable with configure option: '--without-lcms')
+    LIRC, for remote control support: http://www.lirc.org
+        (disable with configure option: '--disable-lirc')
 
 ======== Notes and changes for this release            [section:release_notes]
 
-  Changes:
+  Changes in 2.2.0:
 
-    + Add support for color profiles (requires lcms, see Notes).
-    + Add ability to delete a folder and it's contents (with restrictions).
-    - Add support for jpegs embedded in pentax and olympus raw files.
-    - Add icons for image state, enabled with I keyboard shortcut.
-    - For pan view calendar only show months that contain an image.
-    - Make scrolling with overlays (full screen info display) a bit smoother.
-    - Make sort menus display choices as radio group instead of checkbox.
-    - Use white background for transparent images when printing.
-    * Escape filename characters "`$\ before passing them to the system shell
-      when running an editor command.
-    * Fix occasional crash in icon view when removing files.
-    * Always use aligned memory access in EXIF parser, fixes crash
-      with BUS error on sparc.
-    * Fix progress bar warning when removing files while loading thumbnails.
-    * Fix image count in full screen information overlay when in slideshow.
-    * Fix memory leak when unable to start a slideshow.
+    + Use GTK3 (3.22 or newer) instead of GTK2.
+    + Add support for LIRC remote controls, see README.lirc.
+    - Remove "Set as wallpaper".
+    - Shortcuts can no longer be changed by pressing a key over a menu item.
+      Edit $HOME/.gqview/accels while GQview is not running instead.
+    * Fix reads outside of memory, crashes and hangs with damaged or
+      malicious image files, mostly in the EXIF and raw file code.
+    * Fix crash when changing folders in icon view.
+
+    See the ChangeLog for the full list.
 
   Notes:
 
@@ -101,17 +92,9 @@ homepage: http://gqview.sourceforge.net
     updated when moving or renaming files, even if the collection is not
     open at the time.
 
-    (1.5.6) The new option to the keep the full screen window above other
-    windows is only available when using at least GTK+ 2.4.0
-
     (1.5.5) Dialog buttons are now ordered as recommended by the GNOME HIG.
     The GNOME Human Interface Guidelines live at:
        http://developer.gnome.org/projects/gup/hig/
-    To restore the old button order you must be using GTK 2.6 and set
-    the "gtk-alternative-button-order" key to TRUE in the gtkrc file:
-       $HOME/.gtkrc-2.0
-    by changing or adding this line:
-       gtk-alternative-button-order = 1
 
     (1.5.5) The dithering option is now a hidden option, to change it
     please refer to section 10.7 of the manual (help -> contents).
@@ -163,35 +146,20 @@ homepage: http://gqview.sourceforge.net
     button location in the list. Items can also be added to the list by
     dragging a directory onto the list.
 
-  Code hackers:
-
-    If you plan on making any major changes to the code that will be offered
-    for inclusion to the main source, please contact me first - so that we
-    can avoid duplication of effort. A good example is porting any part of
-    GQview that uses deprecated widgets to GTK2 widgets, there are already
-    several such patches floating around. This is especially true if the
-    change is listed in the TODO!
-                                             -John ( johne@verizon.net )
-
   Known bugs:
 
     see the TODO file.
 
 ======== Installation
 
+  From git, first run: autoreconf -fi
   Compilation: ./configure ; make
   General install: make install
   Removal: make uninstall
 
     - To build an RPM binary:
 
-         on RedHat 6.x, 7.x use 'rpm -tb gqview-x.x.x.tar.gz'.
-         on RedHat 8 and 9 use 'rpmbuild -tb gqview-x.x.x.tar.gz'.
-         on other rpm distros, it depends on which version of rpm is used, if
-         the option fails with the rpm command, try rpmbuild.
-
-      Where the resulting package is placed is distribution specific, for
-      example in RedHat it is placed in /usr/src/redhat/RPMS/{architecture}/
+         rpmbuild -tb gqview-x.x.x.tar.gz
 
 ======== Description / Features
 
@@ -227,10 +195,11 @@ homepage: http://gqview.sourceforge.net
     [Backspace] , B                    previous image
 
   File menu related:
-    [Ctrl] - N                         new window
     C                                  new empty collection
     O                                  open collection
+    [F3]                               open Search window
     D                                  open a Find Duplicates window
+    [Ctrl] - J                         open Pan View window
     [Shift]- P                         open Print dialog
     [Ctrl] - F                         new folder
     [Ctrl] - C                         copy file
@@ -614,6 +583,9 @@ zh_TW             93     695      23      26
 
      Vadim Shliakhov
          for miscellaneous fixes.
+
+     Matteo Beniamino <beniamino@tautologica.org>
+         for LIRC remote control support.
 
 
      And...
