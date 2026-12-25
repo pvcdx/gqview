@@ -206,17 +206,8 @@ void image_sim_fill_data(ImageSimilarityData *sd, GdkPixbuf *pixbuf)
 	gint w, h;
 	gint rs;
 	guchar *pix;
-	gint has_alpha;
 	gint p_step;
-
-	guchar *p;
-	gint i;
-	gint j;
-	gint x_inc, y_inc;
 	gint xs, ys;
-
-	gint x_small = FALSE;	/* if less than 32 w or h, set TRUE */
-	gint y_small = FALSE;
 
 	if (!sd || !pixbuf) return;
 
@@ -224,67 +215,48 @@ void image_sim_fill_data(ImageSimilarityData *sd, GdkPixbuf *pixbuf)
 	h = gdk_pixbuf_get_height(pixbuf);
 	rs = gdk_pixbuf_get_rowstride(pixbuf);
 	pix = gdk_pixbuf_get_pixels(pixbuf);
-	has_alpha = gdk_pixbuf_get_has_alpha(pixbuf);
+	p_step = gdk_pixbuf_get_has_alpha(pixbuf) ? 4 : 3;
 
-	p_step = has_alpha ? 4 : 3;
-	x_inc = w / 32;
-	y_inc = h / 32;
-
-	if (x_inc < 1)
-		{
-		x_inc = 1;
-		x_small = TRUE;
-		}
-	if (y_inc < 1)
-		{
-		y_inc = 1;
-		y_small = TRUE;
-		}
-
-	j = 0;
-
+	/* The 32 x 32 parts cover the whole image, so that turning or scaling the
+	 * image does not move them.
+	 */
 	for (ys = 0; ys < 32; ys++)
 		{
-		if (y_small) j = (gdouble)h / 32 * ys;
+		gint y1, y2;
 
-		i = 0;
+		y1 = (gint64)h * ys / 32;
+		y2 = MAX((gint64)h * (ys + 1) / 32, y1 + 1);
 
 		for (xs = 0; xs < 32; xs++)
 			{
+			gint x1, x2;
 			gint x, y;
-			gint r, g, b;
-			gint t;
+			gint64 r, g, b;
+			gint64 t;
 
-			if (x_small) i = (gdouble)w / 32 * xs;
+			x1 = (gint64)w * xs / 32;
+			x2 = MAX((gint64)w * (xs + 1) / 32, x1 + 1);
 
 			r = g = b = 0;
 
-			for (y = j; y < j + y_inc; y++)
+			for (y = y1; y < y2; y++)
 				{
-				p = pix + (y * rs) + (i * p_step);
-				for (x = i; x < i + x_inc; x++)
+				guchar *p = pix + ((gsize)y * rs) + (x1 * p_step);
+
+				for (x = x1; x < x2; x++)
 					{
-					r += *p; p++;
-					g += *p; p++;
-					b += *p; p++;
-					if (has_alpha) p++;
+					r += p[0];
+					g += p[1];
+					b += p[2];
+					p += p_step;
 					}
 				}
 
-			t = x_inc * y_inc;
-			r /= t;
-			g /= t;
-			b /= t;
-
-			t = ys * 32 + xs;
-			sd->avg_r[t] = r;
-			sd->avg_g[t] = g;
-			sd->avg_b[t] = b;
-
-			i += x_inc;
+			t = (gint64)(x2 - x1) * (y2 - y1);
+			sd->avg_r[ys * 32 + xs] = r / t;
+			sd->avg_g[ys * 32 + xs] = g / t;
+			sd->avg_b[ys * 32 + xs] = b / t;
 			}
-
-		j += y_inc;
 		}
 
 	sd->filled = TRUE;
@@ -388,4 +360,61 @@ gdouble image_sim_compare_fast(ImageSimilarityData *a, ImageSimilarityData *b, g
 		}
 
 	return (1.0 - ((gdouble)sim / (255.0 * 1024.0 * 3.0)) );
+}
+
+/* gives the position in the thumbprint of a that ends up at x, y when a is
+ * turned clockwise by the number of quarter turns
+ */
+static gint image_sim_turned(gint x, gint y, gint turns)
+{
+	switch (turns)
+		{
+		case 1:
+			return (31 - x) * 32 + y;
+		case 2:
+			return (31 - y) * 32 + (31 - x);
+		case 3:
+			return x * 32 + (31 - y);
+		default:
+			return y * 32 + x;
+		}
+}
+
+/* Like image_sim_compare_fast(), but also tries the image turned by 90, 180
+ * and 270 degrees, and returns the best match.
+ */
+gdouble image_sim_compare_rotated(ImageSimilarityData *a, ImageSimilarityData *b, gdouble min)
+{
+	gdouble best;
+	gint turns;
+
+	best = image_sim_compare_fast(a, b, min);
+	if (!a || !b || !a->filled || !b->filled) return best;
+
+	for (turns = 1; turns < 4; turns++)
+		{
+		gdouble limit;
+		gint sim = 0;
+		gint x, y;
+
+		/* no need to go on when it gets worse than what we have */
+		limit = (1.0 - MAX(min, best)) * 255.0 * 1024.0 * 3.0;
+
+		for (y = 0; y < 32 && sim <= limit; y++)
+			{
+			for (x = 0; x < 32; x++)
+				{
+				gint i = image_sim_turned(x, y, turns);
+				gint j = y * 32 + x;
+
+				sim += abs(a->avg_r[i] - b->avg_r[j]);
+				sim += abs(a->avg_g[i] - b->avg_g[j]);
+				sim += abs(a->avg_b[i] - b->avg_b[j]);
+				}
+			}
+
+		if (sim <= limit) best = 1.0 - ((gdouble)sim / (255.0 * 1024.0 * 3.0));
+		}
+
+	return best;
 }

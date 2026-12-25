@@ -33,6 +33,7 @@ ImageSimilarityData *image_sim_new_from_pixbuf(GdkPixbuf *pixbuf);
 
 gdouble image_sim_compare(ImageSimilarityData *a, ImageSimilarityData *b);
 gdouble image_sim_compare_fast(ImageSimilarityData *a, ImageSimilarityData *b, gdouble min);
+gdouble image_sim_compare_rotated(ImageSimilarityData *a, ImageSimilarityData *b, gdouble min);
 
 
 void image_sim_alternate_set(gint enable);

@@ -83,6 +83,7 @@ struct _DupeWindow
 	GtkWidget *button_thumbs;
 
 	gint show_thumbs;
+	gint ignore_rotation;
 
 	gint idle_id;
 	GList *working;

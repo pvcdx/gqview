@@ -71,7 +71,8 @@ static GList *dupe_window_list = NULL;	/* list of open DupeWindow *s */
 static void dupe_match_unlink(DupeItem *a, DupeItem *b);
 static DupeItem *dupe_match_find_parent(DupeWindow *dw, DupeItem *child);
 
-static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *rank, gint fast);
+static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *rank, gint fast,
+		       gint ignore_rotation);
 
 static void dupe_thumb_step(DupeWindow *dw);
 static gint dupe_check_cb(gpointer data);
@@ -956,7 +957,7 @@ static GList *dupe_match_unlink_by_rank(DupeItem *child, DupeItem *parent, GList
 				dupe_match_link_clear(orphan, TRUE);
 				if (!dw->second_set || orphan->second)
 					{
-					dupe_match(orphan, child, dw->match_mask, &rank, FALSE);
+					dupe_match(orphan, child, dw->match_mask, &rank, FALSE, dw->ignore_rotation);
 					dupe_match_link(orphan, child, rank);
 					}
 				list = g_list_remove(list, orphan);
@@ -1095,7 +1096,8 @@ static void dupe_match_rank(DupeWindow *dw)
  * ------------------------------------------------------------------
  */
 
-static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *rank, gint fast)
+static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *rank, gint fast,
+		       gint ignore_rotation)
 {
 	*rank = 0.0;
 
@@ -1129,7 +1131,8 @@ static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *ra
 		{
 		if (a->width == 0) image_load_dimensions(a->path, &a->width, &a->height);
 		if (b->width == 0) image_load_dimensions(b->path, &b->width, &b->height);
-		if (a->width != b->width || a->height != b->height) return FALSE;
+		if ((a->width != b->width || a->height != b->height) &&
+		    (!ignore_rotation || a->width != b->height || a->height != b->width)) return FALSE;
 		}
 	if (mask & DUPE_MATCH_SIM_HIGH ||
 	    mask & DUPE_MATCH_SIM_MED ||
@@ -1144,7 +1147,11 @@ static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *ra
 		else if (mask & DUPE_MATCH_SIM_CUSTOM) m = (gdouble)dupe_custom_threshold / 100.0;
 		else m = 0.85;
 
-		if (fast)
+		if (ignore_rotation)
+			{
+			f = image_sim_compare_rotated(a->simd, b->simd, (fast) ? m : 0.0);
+			}
+		else if (fast)
 			{
 			f = image_sim_compare_fast(a->simd, b->simd, m);
 			}
@@ -1194,7 +1201,7 @@ static void dupe_list_check_match(DupeWindow *dw, DupeItem *needle, GList *start
 			{
 			gdouble rank;
 
-			if (dupe_match(di, needle, dw->match_mask, &rank, TRUE))
+			if (dupe_match(di, needle, dw->match_mask, &rank, TRUE, dw->ignore_rotation))
 				{
 				dupe_match_link(di, needle, rank);
 				}
@@ -2725,6 +2732,16 @@ static void dupe_listview_set_height(GtkWidget *listview, gint thumb)
  *-------------------------------------------------------------------
  */
 
+static void dupe_window_rotation_cb(GtkWidget *widget, gpointer data)
+{
+	DupeWindow *dw = data;
+
+	dw->ignore_rotation = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget));
+	dupe_ignore_rotation = dw->ignore_rotation;
+
+	dupe_window_recompare(dw);
+}
+
 static void dupe_window_show_thumb_cb(GtkWidget *widget, gpointer data)
 {
 	DupeWindow *dw = data;
@@ -3037,6 +3054,7 @@ DupeWindow *dupe_window_new(DupeMatchType match_mask)
 	dw->dupes = NULL;
 	dw->match_mask = match_mask;
 	dw->show_thumbs = FALSE;
+	dw->ignore_rotation = dupe_ignore_rotation;
 
 	dw->idle_id = -1;
 
@@ -3153,6 +3171,14 @@ DupeWindow *dupe_window_new(DupeMatchType match_mask)
 			 G_CALLBACK(dupe_window_show_thumb_cb), dw);
 	gtk_box_pack_start(GTK_BOX(status_box), dw->button_thumbs, FALSE, FALSE, PREF_PAD_SPACE);
 	gtk_widget_show(dw->button_thumbs);
+
+	button = gtk_check_button_new_with_label(_("Ignore rotation"));
+	gtk_widget_set_tooltip_text(button, _("Also find images that are turned by 90, 180 or 270 degrees, when comparing by dimensions or similarity"));
+	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button), dw->ignore_rotation);
+	g_signal_connect(G_OBJECT(button), "toggled",
+			 G_CALLBACK(dupe_window_rotation_cb), dw);
+	gtk_box_pack_start(GTK_BOX(status_box), button, FALSE, FALSE, PREF_PAD_SPACE);
+	gtk_widget_show(button);
 
 	button = gtk_check_button_new_with_label(_("Compare two file sets"));
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button), dw->second_set);

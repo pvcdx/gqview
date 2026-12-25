@@ -165,6 +165,7 @@ extern gint fullscreen_disable_saver;
 extern gint fullscreen_above;
 
 extern gint dupe_custom_threshold;
+extern gint dupe_ignore_rotation;
 
 extern gint debug;
 

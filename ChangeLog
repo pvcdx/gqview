@@ -2,6 +2,9 @@
 
 	* Raw files: show the embedded image of cr3, dng, arw, sr2, rw2, rwl,
 	  nrw, srw, 3fr and erf files.
+	* Find duplicates: add "Ignore rotation", for images turned by 90, 180 or
+	  270 degrees. The image fingerprint now covers all of the image, saved
+	  ones from older versions are made again.
 
 Fri Dec 25 2026  GQview 2.2.0
 

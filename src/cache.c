@@ -30,14 +30,16 @@
  * Date=[<value in time_t format, or -1 if no embedded date>]
  * Checksum=[<value>]
  * MD5sum=[<32 character ascii text digest>]
- * SimilarityGrid[32 x 32]=<3072 bytes of data (1024 pixels in RGB format, 1 pixel is 24bits)>
+ * SimilarityArea[32 x 32]=<3072 bytes of data (1024 pixels in RGB format, 1 pixel is 24bits)>
  * 
  * 
  * The first line (9 bytes) indicates it is a SIMcache format file. (new line char must exist)
  * Comment lines starting with a # are ignored up to a new line.
  * All data lines should end with a new line char.
  * Format is very strict, data must begin with the char immediately following '='.
- * Currently SimilarityGrid is always assumed to be 32 x 32 RGB.
+ * Currently SimilarityArea is always assumed to be 32 x 32 RGB.
+ * Before 2.3.0 the name was SimilarityGrid. That data did not cover all of the
+ * image, so it is ignored.
  */
 
 
@@ -123,7 +125,7 @@ static gint cache_sim_write_similarity(FILE *f, CacheData *cd)
 		gint x, y;
 		guint8 buf[96];
 
-		fprintf(f, "SimilarityGrid[32 x 32]=");
+		fprintf(f, "SimilarityArea[32 x 32]=");
 		for (y = 0; y < 32; y++)
 			{
 			gint s;
@@ -370,11 +372,15 @@ static gint cache_sim_read_md5sum(FILE *f, char *buf, int s, CacheData *cd)
 
 static gint cache_sim_read_similarity(FILE *f, char *buf, int s, CacheData *cd)
 {
+	gint outdated;
+
 	if (!f || !buf || !cd) return FALSE;
 
 	if (s < 11 || strncmp("Similarity", buf, 10) != 0) return FALSE;
 
-	if (strncmp("Grid[32 x 32]", buf + 10, 13) != 0) return FALSE;
+	if (s < 23) return FALSE;
+	outdated = (strncmp("Grid[32 x 32]", buf + 10, 13) == 0);
+	if (!outdated && strncmp("Area[32 x 32]", buf + 10, 13) != 0) return FALSE;
 
 	if (fseek(f, - s, SEEK_CUR) == 0)
 		{
@@ -420,6 +426,12 @@ static gint cache_sim_read_similarity(FILE *f, char *buf, int s, CacheData *cd)
 		if (fread(&b, sizeof(b), 1, f) == 1)
 			{
 			if (b != '\n') fseek(f, -1, SEEK_CUR);
+			}
+
+		if (outdated)
+			{
+			image_sim_free(sd);
+			return TRUE;
 			}
 
 		cd->sim = sd;
