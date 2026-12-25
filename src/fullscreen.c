@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "fullscreen.h"
 
 #include "image.h"
@@ -34,36 +35,30 @@ enum {
 
 static void clear_mouse_cursor(GtkWidget *widget, gint state)
 {
-	if (!widget->window) return;
+	if (!gtk_widget_get_window(widget)) return;
 
 	if (state & FULLSCREEN_CURSOR_BUSY)
 		{
 		GdkCursor *cursor;
 
-		cursor = gdk_cursor_new(GDK_WATCH);
-		gdk_window_set_cursor (widget->window, cursor);
-		gdk_cursor_unref(cursor);
+		cursor = gdk_cursor_new_for_display(gdk_display_get_default(), GDK_WATCH);
+		gdk_window_set_cursor (gtk_widget_get_window(widget), cursor);
+		g_object_unref(cursor);
 		}
 	else if (state & FULLSCREEN_CURSOR_NORMAL)
 		{
-		gdk_window_set_cursor (widget->window, NULL);
+		gdk_window_set_cursor (gtk_widget_get_window(widget), NULL);
 		}
 	else
 		{
 		GdkCursor *cursor;
-		GdkPixmap *p;
 
-		p = gdk_bitmap_create_from_data(widget->window, "\0\0\0", 1, 1);
+		/* GTK3: a blank cursor replaces the old 1x1 bitmap-from-data trick */
+		cursor = gdk_cursor_new_for_display(gtk_widget_get_display(widget), GDK_BLANK_CURSOR);
 
-		cursor = gdk_cursor_new_from_pixmap(p, p,
-						    &widget->style->fg[GTK_STATE_ACTIVE],
-						    &widget->style->bg[GTK_STATE_ACTIVE],
-						    0, 0);
+		gdk_window_set_cursor (gtk_widget_get_window(widget), cursor);
 
-		gdk_window_set_cursor (widget->window, cursor);
-
-		gdk_cursor_unref(cursor);
-		g_object_unref(p);
+		if (cursor) g_object_unref(cursor);
 		}
 }
 
@@ -188,7 +183,10 @@ static void fullscreen_saver_deactivate(void)
 
 	if (found)
 		{
-		system (XSCREENSAVER_COMMAND);
+		if (system(XSCREENSAVER_COMMAND) == -1)
+			{
+			/* ignore failure to control the screensaver */
+			}
 		}
 }
 
@@ -239,7 +237,6 @@ FullScreenData *fullscreen_start(GtkWidget *window, ImageWindow *imd,
 				      &screen, &same);
 
 	fs->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-	gtk_window_set_wmclass(GTK_WINDOW(fs->window), "fullscreen", "GQview");
 
 	/* this requests no decorations, if you still have them complain to the window manager author(s) */
 	gtk_window_set_decorated(GTK_WINDOW(fs->window), FALSE);
@@ -340,7 +337,7 @@ void fullscreen_stop(FullScreenData *fs)
 
 	fullscreen_hide_mouse_disable(fs);
 	fullscreen_busy_mouse_disable(fs);
-	gdk_keyboard_ungrab(GDK_CURRENT_TIME);
+	gq_seat_ungrab();
 
 	image_change_from_image(fs->normal_imd, fs->imd);
 #ifdef HIDE_WINDOW_IN_FULLSCREEN
@@ -368,7 +365,7 @@ GList *fullscreen_prefs_list(void)
 	gint i;
 
 	display = gdk_display_get_default();
-	number = gdk_display_get_n_screens(display);
+	number = 1;
 
 	for (i = 0; i < number ; i++)
 		{
@@ -376,8 +373,8 @@ GList *fullscreen_prefs_list(void)
 		gint monitors;
 		gint j;
 
-		screen = gdk_display_get_screen(display, i);
-		monitors = gdk_screen_get_n_monitors(screen);
+		screen = gdk_display_get_default_screen(display);
+		monitors = gq_screen_n_monitors(screen);
 
 		for (j = -1; j < monitors; j++)
 			{
@@ -386,19 +383,19 @@ GList *fullscreen_prefs_list(void)
 			gchar *name;
 			gchar *subname;
 
-			name = gdk_screen_make_display_name(screen);
+			name = g_strdup(gdk_display_get_name(display));
 
 			if (j < 0)
 				{
 				rect.x = 0;
 				rect.y = 0;
-				rect.width = gdk_screen_get_width(screen);
-				rect.height = gdk_screen_get_height(screen);
+				rect.width = gq_screen_width();
+				rect.height = gq_screen_height();
 				subname = g_strdup(_("Full size"));
 				}
 			else
 				{
-				gdk_screen_get_monitor_geometry(screen, j, &rect);
+				gq_screen_monitor_geometry(screen, j, &rect);
 				subname = g_strdup_printf("%s %d", _("Monitor"), j + 1);
 				}
 
@@ -492,9 +489,9 @@ void fullscreen_prefs_get_geometry(gint screen, GtkWidget *widget, gint *x, gint
 
 		display = gdk_display_get_default();
 		n = sd->number / 100 - 1;
-		if (n >= 0 && n < gdk_display_get_n_screens(display))
+		if (n >= 0 && n < 1)
 			{
-			screen = gdk_display_get_screen(display, n);
+			screen = gdk_display_get_default_screen(display);
 			}
 		else
 			{
@@ -507,13 +504,13 @@ void fullscreen_prefs_get_geometry(gint screen, GtkWidget *widget, gint *x, gint
 		if (height) *height = sd->height;
 
 		if (dest_screen) *dest_screen = screen;
-		if (same_region) *same_region = (!widget || !widget->window ||
+		if (same_region) *same_region = (!widget || !gtk_widget_get_window(widget) ||
 					(screen == gtk_widget_get_screen(widget) &&
 					(sd->number%100 == 0 ||
-					 sd->number%100 == gdk_screen_get_monitor_at_window(screen, widget->window)+1)));
+					 sd->number%100 == gq_screen_monitor_at_window(screen, gtk_widget_get_window(widget))+1)));
 
 		}
-	else if (screen != 1 || !widget || !widget->window)
+	else if (screen != 1 || !widget || !gtk_widget_get_window(widget))
 		{
 		GdkScreen *screen;
 
@@ -528,8 +525,8 @@ void fullscreen_prefs_get_geometry(gint screen, GtkWidget *widget, gint *x, gint
 
 		if (x) *x = 0;
 		if (y) *y = 0;
-		if (width) *width = gdk_screen_get_width(screen);
-		if (height) *height = gdk_screen_get_height(screen);
+		if (width) *width = gq_screen_width();
+		if (height) *height = gq_screen_height();
 
 		if (dest_screen) *dest_screen = screen;
 		if (same_region) *same_region = TRUE;
@@ -541,9 +538,9 @@ void fullscreen_prefs_get_geometry(gint screen, GtkWidget *widget, gint *x, gint
 		GdkRectangle rect;
 
 		screen = gtk_widget_get_screen(widget);
-		monitor = gdk_screen_get_monitor_at_window(screen, widget->window);
+		monitor = gq_screen_monitor_at_window(screen, gtk_widget_get_window(widget));
 
-		gdk_screen_get_monitor_geometry(screen, monitor, &rect);
+		gq_screen_monitor_geometry(screen, monitor, &rect);
 
 		if (x) *x = rect.x;
 		if (y) *y = rect.y;
@@ -563,12 +560,12 @@ gint fullscreen_prefs_find_screen_for_widget(GtkWidget *widget)
 	gint monitor;
 	gint n;
 
-	if (!widget || !widget->window) return 0;
+	if (!widget || !gtk_widget_get_window(widget)) return 0;
 
 	screen = gtk_widget_get_screen(widget);
-	monitor = gdk_screen_get_monitor_at_window(screen, widget->window);
+	monitor = gq_screen_monitor_at_window(screen, gtk_widget_get_window(widget));
 
-	n = (gdk_screen_get_number(screen)+1) * 100 + monitor + 1;
+	n = (0+1) * 100 + monitor + 1;
 
 	if (debug || TRUE) printf("Screen appears to be %d\n", n);
 
@@ -626,7 +623,7 @@ GtkWidget *fullscreen_prefs_selection_new(const gchar *text, gint *screen_value,
 
 	if (!screen_value) return NULL;
 
-	vbox = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 	hbox = pref_box_new(vbox, FALSE, GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 	if (text) pref_label_new(hbox, text);
 

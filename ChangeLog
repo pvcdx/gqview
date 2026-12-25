@@ -1,11 +1,32 @@
-ver 2.2.0
-	- Apply security hardening to EXIF/TIFF/maker-note/raw parsers (integer-overflow
-	  bounds, zero-count guards, Canon/Fuji over-reads, TIFF loop cap, ICC reassembly,
-	  invalid free in SubjectDistance), format-string fixes, xvpics/rcfile hardening.
-	- Reintroduce LIRC remote-control support (ported from the 2.0.4 patch by
-	  Matteo Beniamino), auto-detected; see README.lirc.
-	- Build fixes for modern toolchains (GCC 10+ -fno-common, libm linking),
-	  docdir packaging, Windows window-geometry save.
+Fri Dec 25 2026  GQview 2.2.0
+
+	Not a release by the original author. Based on 2.1.5.
+
+	Changes:
+	* Ported from GTK2 to GTK3 (3.22 or newer is required).
+	* LIRC remote control support is back, based on the 2.0.4 patch by
+	  Matteo Beniamino. Used when liblirc is found, see README.lirc.
+	* "Set as wallpaper" is removed, GTK3 has no current way to do it.
+	* Shortcuts can no longer be changed by pressing a key over a menu item,
+	  GTK3 dropped that. Edit ~/.gqview/accels while GQview is not running;
+	  files from 2.1.5 still work.
+
+	Security fixes, for damaged or malicious image files:
+	* EXIF and TIFF: integer overflows, empty entries, endless loops, an
+	  invalid free, and ICC profiles split over several segments.
+	* Canon, Fuji, Nikon and Olympus: reads beyond the end of the file in the
+	  raw file and maker note code, and a hang on nested Nikon tables.
+	* xvpics thumbnails, gqviewrc and format strings: missing checks.
+
+	Other fixes:
+	* Icon view, collections, file filters: crash from using rows that were
+	  already freed.
+	* preferences.c: read beyond the end of the thumbnail size list.
+	* editors.c: do not translate empty editor names.
+	* LIRC: one connection for all windows, it used a closed window before;
+	  SET_ZOOM now uses the number given.
+	* Builds with current compilers without warnings (-Wall).
+	* Windows: window geometry is saved.
 
 Sat Dec  2 20:47:12 2006  John Ellis  <johne@verizon.net>
 

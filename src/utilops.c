@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "utilops.h"
 
 
@@ -160,14 +161,14 @@ static void generic_dialog_add_image(GenericDialog *gd, GtkWidget *box,
 
 	/* image 1 */
 
-	vbox = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 	if (hbox)
 		{
 		GtkWidget *sep;
 
 		gtk_box_pack_start(GTK_BOX(hbox), vbox, TRUE, TRUE, 0);
 
-		sep = gtk_vseparator_new();
+		sep = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
 		gtk_box_pack_start(GTK_BOX(hbox), sep, FALSE, FALSE, 0);
 		gtk_widget_show(sep);
 		}
@@ -183,7 +184,7 @@ static void generic_dialog_add_image(GenericDialog *gd, GtkWidget *box,
 
 		head = pref_label_new(vbox, header1);
 		pref_label_bold(head, TRUE, FALSE);
-		gtk_misc_set_alignment(GTK_MISC(head), 0.0, 0.5);
+		gtk_label_set_xalign(GTK_LABEL(head), 0.0); gtk_label_set_yalign(GTK_LABEL(head), 0.5);
 		}
 
 	imd = image_new(FALSE);
@@ -215,7 +216,7 @@ static void generic_dialog_add_image(GenericDialog *gd, GtkWidget *box,
 
 			head = pref_label_new(vbox, header2);
 			pref_label_bold(head, TRUE, FALSE);
-			gtk_misc_set_alignment(GTK_MISC(head), 0.0, 0.5);
+			gtk_label_set_xalign(GTK_LABEL(head), 0.0); gtk_label_set_yalign(GTK_LABEL(head), 0.5);
 			}
 
 		imd = image_new(FALSE);
@@ -1060,7 +1061,7 @@ static void real_file_util_move(const gchar *source_path, GList *source_list,
 		}
 
 	label = pref_label_new(GENERIC_DIALOG(fd)->vbox, _("Choose the destination folder."));
-	gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+	gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 	pref_spacer(GENERIC_DIALOG(fd)->vbox, 0);
 
 	file_dialog_add_button(fd, stock_id, op_text, file_util_move_cb, TRUE);
@@ -1301,7 +1302,7 @@ static void box_append_safe_delete_status(GenericDialog *gd)
 	label = pref_label_new(gd->vbox, buf);
 	g_free(buf);
 
-	gtk_misc_set_alignment(GTK_MISC(label), 1.0, 0.5);
+	gtk_label_set_xalign(GTK_LABEL(label), 1.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 	gtk_widget_set_sensitive(label, FALSE);
 }
 
@@ -1663,7 +1664,7 @@ static void file_util_rename_multiple_ok_cb(GenericDialog *gd, gpointer data)
 	GtkWidget *dialog;
 
 	dialog = GENERIC_DIALOG(rd->fd)->dialog;
-	if (!GTK_WIDGET_VISIBLE(dialog)) gtk_widget_show(dialog);
+	if (!gtk_widget_get_visible(dialog)) gtk_widget_show(dialog);
 
 	rd->fd->type = TRUE;
 	file_util_rename_multiple(rd);
@@ -1675,7 +1676,7 @@ static void file_util_rename_multiple_cancel_cb(GenericDialog *gd, gpointer data
 	GtkWidget *dialog;
 
 	dialog = GENERIC_DIALOG(rd->fd)->dialog;
-	if (!GTK_WIDGET_VISIBLE(dialog)) gtk_widget_show(dialog);
+	if (!gtk_widget_get_visible(dialog)) gtk_widget_show(dialog);
 }
 
 static gint file_util_rename_multiple_find_row(RenameDataMult *rd, const gchar *path, GtkTreeIter *iter)
@@ -2056,7 +2057,7 @@ static gboolean file_util_rename_multiple_select_cb(GtkTreeSelection *selection,
 
 	image_change_path(rd->imd, rd->fd->source_path, 0.0);
 
-	if (GTK_WIDGET_VISIBLE(rd->rename_box))
+	if (gtk_widget_get_visible(rd->rename_box))
 		{
 		gtk_widget_grab_focus(rd->rename_entry);
 		gtk_editable_select_region(GTK_EDITABLE(rd->rename_entry), 0, filename_base_length(name));
@@ -2163,22 +2164,22 @@ static void file_util_rename_multiple_auto_change(GtkWidget *widget, gpointer da
 	switch (rd->rename_type)
 		{
 		case RENAME_TYPE_FORMATTED:
-			if (GTK_WIDGET_VISIBLE(rd->rename_box)) gtk_widget_hide(rd->rename_box);
-			if (GTK_WIDGET_VISIBLE(rd->auto_box)) gtk_widget_hide(rd->auto_box);
-			if (!GTK_WIDGET_VISIBLE(rd->format_box)) gtk_widget_show(rd->format_box);
+			if (gtk_widget_get_visible(rd->rename_box)) gtk_widget_hide(rd->rename_box);
+			if (gtk_widget_get_visible(rd->auto_box)) gtk_widget_hide(rd->auto_box);
+			if (!gtk_widget_get_visible(rd->format_box)) gtk_widget_show(rd->format_box);
 			file_util_rename_multiple_preview_update(rd);
 			break;
 		case RENAME_TYPE_AUTO:
-			if (GTK_WIDGET_VISIBLE(rd->format_box)) gtk_widget_hide(rd->format_box);
-			if (GTK_WIDGET_VISIBLE(rd->rename_box)) gtk_widget_hide(rd->rename_box);
-			if (!GTK_WIDGET_VISIBLE(rd->auto_box)) gtk_widget_show(rd->auto_box);
+			if (gtk_widget_get_visible(rd->format_box)) gtk_widget_hide(rd->format_box);
+			if (gtk_widget_get_visible(rd->rename_box)) gtk_widget_hide(rd->rename_box);
+			if (!gtk_widget_get_visible(rd->auto_box)) gtk_widget_show(rd->auto_box);
 			file_util_rename_multiple_preview_update(rd);
 			break;
 		case RENAME_TYPE_MANUAL:
 		default:
-			if (GTK_WIDGET_VISIBLE(rd->format_box)) gtk_widget_hide(rd->format_box);
-			if (GTK_WIDGET_VISIBLE(rd->auto_box)) gtk_widget_hide(rd->auto_box);
-			if (!GTK_WIDGET_VISIBLE(rd->rename_box)) gtk_widget_show(rd->rename_box);
+			if (gtk_widget_get_visible(rd->format_box)) gtk_widget_hide(rd->format_box);
+			if (gtk_widget_get_visible(rd->auto_box)) gtk_widget_hide(rd->auto_box);
+			if (!gtk_widget_get_visible(rd->rename_box)) gtk_widget_show(rd->rename_box);
 			break;
 		}
 
@@ -2191,7 +2192,7 @@ static GtkWidget *furm_simple_vlabel(GtkWidget *box, const gchar *text, gint exp
 	GtkWidget *vbox;
 	GtkWidget *label;
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_box_pack_start(GTK_BOX(box), vbox, expand, expand, 0);
 	gtk_widget_show(vbox);
 
@@ -2261,7 +2262,7 @@ static void file_util_rename_multiple_do(GList *source_list, GtkWidget *parent)
 
 	vbox = GENERIC_DIALOG(rd->fd)->vbox;
 
-	pane = gtk_hpaned_new();
+	pane = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
 	gtk_box_pack_start(GTK_BOX(vbox), pane, TRUE, TRUE, 0);
 	gtk_widget_show(pane);
 	
@@ -2315,15 +2316,15 @@ static void file_util_rename_multiple_do(GList *source_list, GtkWidget *parent)
 	gtk_paned_pack2(GTK_PANED(pane), rd->imd->widget, FALSE, TRUE);
 	gtk_widget_show(rd->imd->widget);
 
-	hbox = gtk_hbox_new(FALSE, 0);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_box_pack_start(GTK_BOX(vbox), hbox, FALSE, FALSE, 0);
 	gtk_widget_show(hbox);
 
-	rd->combo_type = gtk_combo_box_new_text();
+	rd->combo_type = gtk_combo_box_text_new();
 
-	gtk_combo_box_append_text(GTK_COMBO_BOX(rd->combo_type), _("Manual rename"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(rd->combo_type), _("Formatted rename"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(rd->combo_type), _("Auto rename"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(rd->combo_type), _("Manual rename"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(rd->combo_type), _("Formatted rename"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(rd->combo_type), _("Auto rename"));
 
 	gtk_combo_box_set_active(GTK_COMBO_BOX(rd->combo_type), rd->rename_type);
 
@@ -2341,7 +2342,7 @@ static void file_util_rename_multiple_do(GList *source_list, GtkWidget *parent)
 	pref_table_label(table, 0, 1, _("New name:"), 1.0);
 
 	rd->rename_entry = gtk_entry_new();
-	gtk_table_attach(GTK_TABLE(table), rd->rename_entry, 1, 2, 1, 2, GTK_EXPAND | GTK_FILL, 0, 0, 0);
+	gq_table_attach(table, rd->rename_entry, 1, 2, 1, 2, GTK_EXPAND | GTK_FILL, 0, 0, 0);
 	generic_dialog_attach_default(GENERIC_DIALOG(rd->fd), rd->rename_entry);
 	gtk_widget_grab_focus(rd->rename_entry);
 
@@ -2350,7 +2351,7 @@ static void file_util_rename_multiple_do(GList *source_list, GtkWidget *parent)
 	gtk_editable_select_region(GTK_EDITABLE(rd->rename_entry), 0, filename_base_length(name));
 	gtk_widget_show(rd->rename_entry);
 
-	rd->auto_box = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	rd->auto_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 	gtk_box_pack_start(GTK_BOX(vbox), rd->auto_box, FALSE, FALSE, 0);
 	/* do not show it here */
 
@@ -2382,7 +2383,7 @@ static void file_util_rename_multiple_do(GList *source_list, GtkWidget *parent)
 					  1.0, 8.0, 1.0, 0, 1.0,
 					  G_CALLBACK(file_util_rename_multiple_preview_adj_cb), rd);
 
-	rd->format_box = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	rd->format_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 	gtk_box_pack_start(GTK_BOX(vbox), rd->format_box, FALSE, FALSE, 0);
 	/* do not show it here */
 
@@ -2519,7 +2520,7 @@ static void file_util_rename_single_do(const gchar *source_path, GtkWidget *pare
 	pref_table_label(table, 0, 1, _("New name:"), 1.0);
 
 	fd->entry = gtk_entry_new();
-	gtk_table_attach(GTK_TABLE(table), fd->entry, 1, 2, 1, 2, GTK_EXPAND | GTK_FILL, 0, 0, 0);
+	gq_table_attach(table, fd->entry, 1, 2, 1, 2, GTK_EXPAND | GTK_FILL, 0, 0, 0);
 	generic_dialog_attach_default(GENERIC_DIALOG(fd), fd->entry);
 	gtk_widget_grab_focus(fd->entry);
 

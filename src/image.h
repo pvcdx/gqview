@@ -99,8 +99,6 @@ gint image_color_profile_get_use(ImageWindow *imd);
 /* set delayed page flipping */
 void image_set_delay_flip(ImageWindow *imd, gint delay);
 
-/* wallpaper util */
-void image_to_root_window(ImageWindow *imd, gint scaled);
 
 /* overlays */
 gint image_overlay_add(ImageWindow *imd, GdkPixbuf *pixbuf, gint x, gint y,

@@ -19,7 +19,9 @@
 #include <string.h>
 
 #include <gtk/gtk.h>
+#include "gtk3compat.h"
 #include <gdk/gdkkeysyms.h>
+#include <gdk/gdkkeysyms-compat.h>
 
 #include "ui_tree_edit.h"
 
@@ -32,8 +34,8 @@
 static void tree_edit_close(TreeEditData *ted)
 {
 	gtk_grab_remove(ted->window);
-	gdk_keyboard_ungrab(GDK_CURRENT_TIME);
-	gdk_pointer_ungrab(GDK_CURRENT_TIME);
+	gq_seat_ungrab();
+	gq_seat_ungrab();
 
 	gtk_widget_destroy(ted->window);
 
@@ -82,8 +84,8 @@ static gint tree_edit_click_cb(GtkWidget *widget, GdkEventButton *event, gpointe
 	xr = (gint)event->x_root;
 	yr = (gint)event->y_root;
 
-	gdk_window_get_origin(ted->window->window, &x, &y);
-	gdk_drawable_get_size(ted->window->window, &w, &h);
+	gdk_window_get_origin(gtk_widget_get_window(ted->window), &x, &y);
+	w = gdk_window_get_width(gtk_widget_get_window(ted->window)); h = gdk_window_get_height(gtk_widget_get_window(ted->window));
 
 	if (xr < x || yr < y || xr > x + w || yr > y + h)
 		{
@@ -163,12 +165,9 @@ static gboolean tree_edit_by_path_idle_cb(gpointer data)
 	/* explicitely set the focus flag for the entry, for some reason on popup windows this
 	 * is not set, and causes no edit cursor to appear ( popups not allowed focus? )
 	 */
-	GTK_WIDGET_SET_FLAGS(ted->entry, GTK_HAS_FOCUS);
+	/* GTK3 manages the has-focus flag itself (grab_focus above is enough) */
 	gtk_grab_add(ted->window);
-	gdk_pointer_grab(ted->window->window, TRUE,
-			 GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_BUTTON_MOTION_MASK,
-			 NULL, NULL, GDK_CURRENT_TIME);
-	gdk_keyboard_grab(ted->window->window, TRUE, GDK_CURRENT_TIME);
+	gq_seat_all_grab(gtk_widget_get_window(ted->window), TRUE);
 
 	return FALSE;
 }
@@ -183,12 +182,12 @@ gint tree_edit_by_path(GtkTreeView *tree, GtkTreePath *tpath, gint column, const
 	GList *work;
 
 	if (!edit_func) return FALSE;
-	if (!GTK_WIDGET_VISIBLE(tree)) return FALSE;
+	if (!gtk_widget_get_visible(GTK_WIDGET(tree))) return FALSE;
 
 	tcolumn = gtk_tree_view_get_column(tree, column);
 	if (!tcolumn) return FALSE;
 
-	list = gtk_tree_view_column_get_cell_renderers(tcolumn);
+	list = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(tcolumn));
 	work = list;
 	while (work && !cell)
 		{
@@ -265,12 +264,12 @@ gint tree_view_get_cell_origin(GtkTreeView *widget, GtkTreePath *tpath, gint col
 	 * use x_offset instead for X scroll (sigh)
 	 */
 	gtk_tree_view_get_cell_area(widget, tpath, tv_column, &rect);
-	gtk_tree_view_tree_to_widget_coords(widget, 0, 0, &x_offset, &y_offset);
-	gdk_window_get_origin(GTK_WIDGET(widget)->window, &x_origin, &y_origin);
+	gtk_tree_view_convert_tree_to_widget_coords(widget, 0, 0, &x_offset, &y_offset);
+	gdk_window_get_origin(gtk_widget_get_window(GTK_WIDGET(widget)), &x_origin, &y_origin);
 
 	if (gtk_tree_view_get_headers_visible(widget))
 		{
-		header_size = tv_column->button->allocation.height;
+		header_size = gq_widget_allocation(gtk_tree_view_column_get_button(tv_column)).height;
 		}
 	else
 		{
@@ -285,7 +284,7 @@ gint tree_view_get_cell_origin(GtkTreeView *widget, GtkTreePath *tpath, gint col
 		gint cell_x;
 		gint cell_width;
 
-		renderers = gtk_tree_view_column_get_cell_renderers(tv_column);
+		renderers = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(tv_column));
 		work = renderers;
 		while (work && !cell)
 			{
@@ -321,9 +320,9 @@ void tree_view_get_cell_clamped(GtkTreeView *widget, GtkTreePath *tpath, gint co
 	gint wx, wy, ww, wh;
 	GdkWindow *window;
 
-	window = GTK_WIDGET(widget)->window;
+	window = gtk_widget_get_window(GTK_WIDGET(widget));
 	gdk_window_get_origin(window, &wx, &wy);
-	gdk_drawable_get_size(window, &ww, &wh);
+	ww = gdk_window_get_width(window); wh = gdk_window_get_height(window);
 	if (!tree_view_get_cell_origin(widget, tpath, column, text_cell_only, x,  y, width, height))
 		{
 		*x = wx;
@@ -348,7 +347,7 @@ gint tree_view_row_get_visibility(GtkTreeView *widget, GtkTreeIter *iter, gint f
 	GdkRectangle vrect;
 	GdkRectangle crect;
 
-	if (!GTK_WIDGET_REALIZED(GTK_WIDGET(widget))) return 0;
+	if (!gtk_widget_get_realized(GTK_WIDGET(widget))) return 0;
 
 	store = gtk_tree_view_get_model(widget);
 	tpath = gtk_tree_model_get_path(store, iter);
@@ -357,7 +356,7 @@ gint tree_view_row_get_visibility(GtkTreeView *widget, GtkTreeIter *iter, gint f
 	gtk_tree_view_get_cell_area(widget, tpath, NULL, &crect);
 	gtk_tree_path_free(tpath);
 
-	gtk_tree_view_widget_to_tree_coords(widget, crect.x, crect.y, &cx, &cy);
+	gtk_tree_view_convert_widget_to_tree_coords(widget, crect.x, crect.y, &cx, &cy);
 
 	if (fully_visible)
 		{
@@ -550,9 +549,9 @@ static gint widget_auto_scroll_cb(gpointer data)
 		sd->max_step = MIN(sd->region_size, sd->max_step + 2);
 		}
 
-	window = sd->widget->window;
-	gdk_window_get_pointer(window, &x, &y, NULL);
-	gdk_drawable_get_size(window, &w, &h);
+	window = gtk_widget_get_window(sd->widget);
+	gq_window_get_pointer(window, &x, &y, NULL);
+	w = gdk_window_get_width(window); h = gdk_window_get_height(window);
 
 	if (x < 0 || x >= w || y < 0 || y >= h)
 		{
@@ -582,7 +581,7 @@ static gint widget_auto_scroll_cb(gpointer data)
 		{
 		amt = CLAMP(amt, 0 - sd->max_step, sd->max_step);
 
-		if (sd->adj->value != CLAMP(sd->adj->value + amt, sd->adj->lower, sd->adj->upper - sd->adj->page_size))
+		if (gtk_adjustment_get_value(sd->adj) != CLAMP(gtk_adjustment_get_value(sd->adj) + amt, gtk_adjustment_get_lower(sd->adj), gtk_adjustment_get_upper(sd->adj) - gtk_adjustment_get_page_size(sd->adj)))
 			{
 			/* only notify when scrolling is needed */
 			if (sd->notify_func && !sd->notify_func(sd->widget, x, y, sd->notify_data))
@@ -593,7 +592,7 @@ static gint widget_auto_scroll_cb(gpointer data)
 				}
 
 			gtk_adjustment_set_value(sd->adj,
-				CLAMP(sd->adj->value + amt, sd->adj->lower, sd->adj->upper - sd->adj->page_size));
+				CLAMP(gtk_adjustment_get_value(sd->adj) + amt, gtk_adjustment_get_lower(sd->adj), gtk_adjustment_get_upper(sd->adj) - gtk_adjustment_get_page_size(sd->adj)));
 			}
 		}
 

@@ -19,7 +19,9 @@
 #include <string.h>
 
 #include <gtk/gtk.h>
+#include "gtk3compat.h"
 #include <gdk/gdkkeysyms.h>
+#include <gdk/gdkkeysyms-compat.h>
 
 #include "ui_misc.h"
 
@@ -39,11 +41,11 @@ GtkWidget *pref_box_new(GtkWidget *parent_box, gint fill,
 
 	if (orientation == GTK_ORIENTATION_HORIZONTAL)
 		{
-		box = gtk_hbox_new(FALSE, padding);
+		box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, padding);
 		}
 	else
 		{
-		box = gtk_vbox_new(FALSE, padding);
+		box = gtk_box_new(GTK_ORIENTATION_VERTICAL, padding);
 		}
 
 	gtk_box_pack_start(GTK_BOX(parent_box), box, fill, fill, 0);
@@ -60,25 +62,30 @@ GtkWidget *pref_group_new(GtkWidget *parent_box, gint fill,
 	GtkWidget *hbox;
 	GtkWidget *label;
 
-	vbox = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 
 	/* add additional spacing if necessary */
-	if (GTK_IS_VBOX(parent_box) && GTK_BOX(parent_box)->children != NULL)
+	if (GQ_IS_VBOX(parent_box))
 		{
-		pref_spacer(vbox, PREF_PAD_GROUP - PREF_PAD_GAP);
+		GList *box_children = gtk_container_get_children(GTK_CONTAINER(parent_box));
+		if (box_children != NULL)
+			{
+			pref_spacer(vbox, PREF_PAD_GROUP - PREF_PAD_GAP);
+			}
+		g_list_free(box_children);
 		}
 
 	gtk_box_pack_start(GTK_BOX(parent_box), vbox, fill, fill, 0);
 	gtk_widget_show(vbox);
 
 	label = gtk_label_new(text);
-	gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+	gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 	pref_label_bold(label, TRUE, FALSE);
 
 	gtk_box_pack_start(GTK_BOX(vbox), label, FALSE, FALSE, 0);
 	gtk_widget_show(label);
 
-	hbox = gtk_hbox_new(FALSE, PREF_PAD_INDENT);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_INDENT);
 	gtk_box_pack_start(GTK_BOX(vbox), hbox, TRUE, TRUE, 0);
 	gtk_widget_show(hbox);
 
@@ -87,11 +94,11 @@ GtkWidget *pref_group_new(GtkWidget *parent_box, gint fill,
 
 	if (orientation == GTK_ORIENTATION_HORIZONTAL)
 		{
-		box = gtk_hbox_new(FALSE, PREF_PAD_SPACE);
+		box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 		}
 	else
 		{
-		box = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+		box = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 		}
 	gtk_box_pack_start(GTK_BOX(hbox), box, TRUE, TRUE, 0);
 	gtk_widget_show(box);
@@ -132,11 +139,11 @@ GtkWidget *pref_frame_new(GtkWidget *parent_box, gint fill,
 
 	if (orientation == GTK_ORIENTATION_HORIZONTAL)
 		{
-		box = gtk_hbox_new(FALSE, padding);
+		box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, padding);
 		}
 	else
 		{
-		box = gtk_vbox_new(FALSE, padding);
+		box = gtk_box_new(GTK_ORIENTATION_VERTICAL, padding);
 		}
 	gtk_container_add(GTK_CONTAINER(frame), box);
 	gtk_container_set_border_width(GTK_CONTAINER(box), PREF_PAD_BORDER);
@@ -149,7 +156,7 @@ GtkWidget *pref_spacer(GtkWidget *parent_box, gint padding)
 {
 	GtkWidget *spacer;
 
-	spacer = gtk_hbox_new(FALSE, 0);
+	spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_box_pack_start(GTK_BOX(parent_box), spacer, FALSE, FALSE, padding / 2);
 	gtk_widget_show(spacer);
 
@@ -160,13 +167,13 @@ GtkWidget *pref_line(GtkWidget *parent_box, gint padding)
 {
 	GtkWidget *spacer;
 
-	if (GTK_IS_HBOX(parent_box))
+	if (GQ_IS_HBOX(parent_box))
 		{
-		spacer = gtk_vseparator_new();
+		spacer = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
 		}
 	else
 		{
-		spacer = gtk_hseparator_new();
+		spacer = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
 		}
 
 	gtk_box_pack_start(GTK_BOX(parent_box), spacer, FALSE, FALSE, padding / 2);
@@ -235,7 +242,7 @@ GtkWidget *pref_button_new(GtkWidget *parent_box, const gchar *stock_id,
 
 	if (stock_id && !text && !hide_stock_text)
 		{
-		button = gtk_button_new_from_stock(stock_id);
+		button = gq_button_new_from_stock(stock_id);
 		}
 	else
 		{
@@ -244,26 +251,25 @@ GtkWidget *pref_button_new(GtkWidget *parent_box, const gchar *stock_id,
 
 		button = gtk_button_new();
 
-		if (stock_id) image = gtk_image_new_from_stock(stock_id, GTK_ICON_SIZE_BUTTON);
+		/* OK, Yes, Cancel and Apply have no themed icon, they are text only */
+		if (stock_id && gq_stock_to_icon(stock_id)) image = gq_image_new_from_stock(stock_id, GTK_ICON_SIZE_BUTTON);
 		if (text)
 			{
 			label = gtk_label_new_with_mnemonic(text);
-			gtk_misc_set_alignment(GTK_MISC(label), 0.5, 0.5);
+			gtk_label_set_xalign(GTK_LABEL(label), 0.5); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 			gtk_label_set_mnemonic_widget(GTK_LABEL(label), button);
 			}
 
 		if (image && label)
 			{
-			GtkWidget *align;
 			GtkWidget *hbox;
 
-			hbox = gtk_hbox_new (FALSE, PREF_PAD_BUTTON_ICON_GAP);
+			hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_BUTTON_ICON_GAP);
 
-			align = gtk_alignment_new(0.5, 0.5, 0.0, 0.0);
-			gtk_container_add(GTK_CONTAINER(button), align);
-			gtk_widget_show(align);
-
-			gtk_container_add(GTK_CONTAINER(align), hbox);
+			/* centre the icon+label group inside the button (was GtkAlignment) */
+			gtk_widget_set_halign(hbox, GTK_ALIGN_CENTER);
+			gtk_widget_set_valign(hbox, GTK_ALIGN_CENTER);
+			gtk_container_add(GTK_CONTAINER(button), hbox);
 			gtk_widget_show(hbox);
 
 			gtk_box_pack_start(GTK_BOX(hbox), image, FALSE, FALSE, 0);
@@ -549,7 +555,7 @@ static void pref_link_sensitivity_cb(GtkWidget *watch, GtkStateType prev_state, 
 {
 	GtkWidget *widget = data;
 
-	gtk_widget_set_sensitive(widget, GTK_WIDGET_IS_SENSITIVE(watch));
+	gtk_widget_set_sensitive(widget, gtk_widget_is_sensitive(watch));
 }
 
 void pref_link_sensitivity(GtkWidget *widget, GtkWidget *watch)
@@ -575,9 +581,9 @@ GtkWidget *pref_table_new(GtkWidget *parent_box, gint columns, gint rows,
 {
 	GtkWidget *table;
 
-	table = gtk_table_new(rows, columns, homogenious);
-	gtk_table_set_row_spacings(GTK_TABLE(table), PREF_PAD_GAP);
-	gtk_table_set_col_spacings(GTK_TABLE(table), PREF_PAD_SPACE);
+	table = gq_table_new(rows, columns, homogenious);
+	gq_table_set_row_spacings(table, PREF_PAD_GAP);
+	gq_table_set_col_spacings(table, PREF_PAD_SPACE);
 
 	if (parent_box)
 		{
@@ -596,23 +602,23 @@ GtkWidget *pref_table_box(GtkWidget *table, gint column, gint row,
 
 	if (text)
 		{
-		shell = gtk_vbox_new(FALSE, 0);
+		shell = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 		box = pref_group_new(shell, TRUE, text, orientation);
 		}
 	else
 		{
 		if (orientation == GTK_ORIENTATION_HORIZONTAL)
 			{
-			box = gtk_hbox_new(FALSE, PREF_PAD_SPACE);
+			box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 			}
 		else
 			{
-			box = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+			box = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 			}
 		shell = box;
 		}
 
-	gtk_table_attach(GTK_TABLE(table), shell, column, column + 1, row, row + 1,
+	gq_table_attach(table, shell, column, column + 1, row, row + 1,
 			 GTK_EXPAND | GTK_FILL, 0, 0, 0);
 
 	gtk_widget_show(shell);
@@ -624,14 +630,16 @@ GtkWidget *pref_table_label(GtkWidget *table, gint column, gint row,
 			    const gchar *text, gfloat alignment)
 {
 	GtkWidget *label;
-	GtkWidget *align;
 
-	align = gtk_alignment_new(alignment, 0.50, 0.0, 0.0);
-	gtk_table_attach(GTK_TABLE(table), align, column, column + 1, row, row + 1,
-			 GTK_FILL, 0, 0, 0);
-	gtk_widget_show(align);
 	label = gtk_label_new(text);
-	gtk_container_add(GTK_CONTAINER(align), label);
+	/* position the label horizontally within the cell (was GtkAlignment) */
+	gtk_label_set_xalign(GTK_LABEL(label), alignment);
+	gtk_label_set_yalign(GTK_LABEL(label), 0.5);
+	gtk_widget_set_halign(label,
+			      (alignment <= 0.0) ? GTK_ALIGN_START :
+			      (alignment >= 1.0) ? GTK_ALIGN_END : GTK_ALIGN_CENTER);
+	gq_table_attach(table, label, column, column + 1, row, row + 1,
+			 GTK_FILL, 0, 0, 0);
 	gtk_widget_show(label);
 
 	return label;
@@ -644,7 +652,7 @@ GtkWidget *pref_table_button(GtkWidget *table, gint column, gint row,
 	GtkWidget *button;
 
 	button = pref_button_new(NULL, stock_id, text, hide_stock_text, func, data);
-	gtk_table_attach(GTK_TABLE(table), button, column, column + 1, row, row + 1,
+	gq_table_attach(table, button, column, column + 1, row, row + 1,
 			 GTK_FILL, 0, 0, 0);
 	gtk_widget_show(button);
 
@@ -662,7 +670,7 @@ static GtkWidget *pref_table_checkbox(GtkWidget *table, gint column, gint row,
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button), active);
 	if (func) g_signal_connect(G_OBJECT(button), "clicked", func, data);
 
-	gtk_table_attach(GTK_TABLE(table), button, column, column + 1, row, row + 1,
+	gq_table_attach(table, button, column, column + 1, row, row + 1,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(button);
 
@@ -697,7 +705,7 @@ GtkWidget *pref_table_spin(GtkWidget *table, gint column, gint row,
 
 	if (suffix)
 		{
-		box = gtk_hbox_new(FALSE, PREF_PAD_SPACE);
+		box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 		gtk_box_pack_start(GTK_BOX(box), spin, FALSE, FALSE, 0);
 		gtk_widget_show(spin);
 
@@ -709,24 +717,16 @@ GtkWidget *pref_table_spin(GtkWidget *table, gint column, gint row,
 		box = spin;
 		}
 
-	gtk_table_attach(GTK_TABLE(table), box, column, column + 1, row, row + 1,
+	gq_table_attach(table, box, column, column + 1, row, row + 1,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(box);
 
 	return spin;
 }
 
-static void pref_toolbar_destroy_cb(GtkWidget *widget, gpointer data)
-{
-	GtkTooltips *tips = data;
-
-	g_object_unref(G_OBJECT(tips));
-}
-
 GtkWidget *pref_toolbar_new(GtkWidget *parent_box, GtkToolbarStyle style)
 {
 	GtkWidget *tbar;
-	GtkTooltips *tips;
 
 	tbar = gtk_toolbar_new();
 	gtk_toolbar_set_style(GTK_TOOLBAR(tbar), style);
@@ -737,23 +737,7 @@ GtkWidget *pref_toolbar_new(GtkWidget *parent_box, GtkToolbarStyle style)
 		gtk_widget_show(tbar);
 		}
 
-	tips = gtk_tooltips_new();
-
-	/* take ownership of tooltips */
-#ifdef GTK_OBJECT_FLOATING
-	/* GTK+ < 2.10 */
-	g_object_ref(G_OBJECT(tips));
-	gtk_object_sink(GTK_OBJECT(tips));
-#else
-	/* GTK+ >= 2.10 */
-	g_object_ref_sink(G_OBJECT(tips));
-#endif
-
-	g_object_set_data(G_OBJECT(tbar), "tooltips", tips);
-	g_signal_connect(G_OBJECT(tbar), "destroy",
-			 G_CALLBACK(pref_toolbar_destroy_cb), tips);
-
-	gtk_tooltips_enable(tips);
+	/* GTK3 has no GtkTooltips object; tooltips are set per tool item */
 
 	return tbar;
 }
@@ -767,25 +751,15 @@ GtkWidget *pref_toolbar_button(GtkWidget *toolbar,
 
 	if (toggle)
 		{
-		if (stock_id)
-			{
-			item = GTK_WIDGET(gtk_toggle_tool_button_new_from_stock(stock_id));
-			}
-		else
-			{
-			item = GTK_WIDGET(gtk_toggle_tool_button_new());
-			}
+		item = GTK_WIDGET(gtk_toggle_tool_button_new());
 		}
 	else
 		{
-		if (stock_id)
-			{
-			item = GTK_WIDGET(gtk_tool_button_new_from_stock(stock_id));
-			}
-		else
-			{
-			item = GTK_WIDGET(gtk_tool_button_new(NULL, NULL));
-			}
+		item = GTK_WIDGET(gtk_tool_button_new(NULL, NULL));
+		}
+	if (stock_id)
+		{
+		gtk_tool_button_set_icon_name(GTK_TOOL_BUTTON(item), gq_stock_to_icon(stock_id));
 		}
 	gtk_tool_button_set_use_underline(GTK_TOOL_BUTTON(item), TRUE);
 
@@ -797,10 +771,7 @@ GtkWidget *pref_toolbar_button(GtkWidget *toolbar,
 
 	if (description)
 		{
-		GtkTooltips *tips;
-
-		tips = g_object_get_data(G_OBJECT(toolbar), "tooltips");
-		gtk_tool_item_set_tooltip(GTK_TOOL_ITEM(item), tips, description, NULL);
+		gtk_tool_item_set_tooltip_text(GTK_TOOL_ITEM(item), description);
 		}
 
 	return item;
@@ -814,7 +785,7 @@ void pref_toolbar_button_set_icon(GtkWidget *button, GtkWidget *widget, const gc
 		}
 	else if (stock_id)
 		{
-		gtk_tool_button_set_stock_id(GTK_TOOL_BUTTON(button), stock_id);
+		gtk_tool_button_set_icon_name(GTK_TOOL_BUTTON(button), gq_stock_to_icon(stock_id));
 		}
 }
 
@@ -859,11 +830,11 @@ static void date_selection_popup_hide(DateSelection *ds)
 {
 	if (!ds->window) return;
 
-	if (GTK_WIDGET_HAS_GRAB(ds->window))
+	if (gtk_widget_has_grab(ds->window))
 		{
 		gtk_grab_remove(ds->window);
-		gdk_keyboard_ungrab(GDK_CURRENT_TIME);
-		gdk_pointer_ungrab(GDK_CURRENT_TIME);
+		gq_seat_ungrab();
+		gq_seat_ungrab();
 		}
 
 	gtk_widget_hide(ds->window);
@@ -893,8 +864,8 @@ static gint date_selection_popup_press_cb(GtkWidget *widget, GdkEventButton *eve
 	xr = (gint)event->x_root;
 	yr = (gint)event->y_root;
 
-	gdk_window_get_origin(ds->window->window, &x, &y);
-	gdk_drawable_get_size(ds->window->window, &w, &h);
+	gdk_window_get_origin(gtk_widget_get_window(ds->window), &x, &y);
+	w = gdk_window_get_width(gtk_widget_get_window(ds->window)); h = gdk_window_get_height(gtk_widget_get_window(ds->window));
 
 	if (xr < x || yr < y || xr > x + w || yr > y + h)
 		{
@@ -981,14 +952,14 @@ static void date_selection_popup(DateSelection *ds)
 
 	gtk_widget_realize(ds->window);
 
-	gdk_window_get_origin(ds->button->window, &wx, &wy);
+	gdk_window_get_origin(gtk_widget_get_window(ds->button), &wx, &wy);
 
-	x = wx + ds->button->allocation.x + ds->button->allocation.width - ds->window->allocation.width;
-	y = wy + ds->button->allocation.y + ds->button->allocation.height;
+	x = wx + gq_widget_allocation(ds->button).x + gq_widget_allocation(ds->button).width - gq_widget_allocation(ds->window).width;
+	y = wy + gq_widget_allocation(ds->button).y + gq_widget_allocation(ds->button).height;
 
-	if (y + ds->window->allocation.height > gdk_screen_height())
+	if (y + gq_widget_allocation(ds->window).height > gq_screen_height())
 		{
-		y = wy + ds->button->allocation.y - ds->window->allocation.height;
+		y = wy + gq_widget_allocation(ds->button).y - gq_widget_allocation(ds->window).height;
 		}
 	if (x < 0) x = 0;
 	if (y < 0) y = 0;
@@ -997,10 +968,7 @@ static void date_selection_popup(DateSelection *ds)
 	gtk_widget_show(ds->window);
 
 	gtk_widget_grab_focus(ds->calendar);
-	gdk_pointer_grab(ds->window->window, TRUE,
-			 GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_BUTTON_MOTION_MASK,
-			 NULL, NULL, GDK_CURRENT_TIME);
-	gdk_keyboard_grab(ds->window->window, TRUE, GDK_CURRENT_TIME);
+	gq_seat_all_grab(gtk_widget_get_window(ds->window), TRUE);
 	gtk_grab_add(ds->window);
 
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(ds->button), TRUE);
@@ -1019,15 +987,20 @@ static void date_selection_button_cb(GtkWidget *widget, gpointer data)
 static void button_size_allocate_cb(GtkWidget *button, GtkAllocation *allocation, gpointer data)
 {
 	GtkWidget *spin = data;
+	GtkRequisition spin_req;
+	GtkAllocation spin_alloc;
 
-	if (allocation->height > spin->requisition.height)
+	gtk_widget_get_preferred_size(spin, NULL, &spin_req);
+	gtk_widget_get_allocation(spin, &spin_alloc);
+
+	if (allocation->height > spin_req.height)
 		{
 		GtkAllocation button_allocation;
 
-		button_allocation = button->allocation;
-		button_allocation.height = spin->requisition.height;
-		button_allocation.y = spin->allocation.y +
-			(spin->allocation.height - spin->requisition.height) / 2;
+		gtk_widget_get_allocation(button, &button_allocation);
+		button_allocation.height = spin_req.height;
+		button_allocation.y = spin_alloc.y +
+			(spin_alloc.height - spin_req.height) / 2;
 		gtk_widget_size_allocate(button, &button_allocation);
 		}
 }
@@ -1036,7 +1009,7 @@ static void spin_increase(GtkWidget *spin, gint value)
 {
 	GtkRequisition req;
 
-	gtk_widget_size_request(spin, &req);
+	gtk_widget_get_preferred_size(spin, NULL, &req);
 	gtk_widget_set_size_request(spin, req.width + value, -1);
 }
 
@@ -1056,7 +1029,7 @@ GtkWidget *date_selection_new(void)
 
 	ds = g_new0(DateSelection, 1);
 
-	ds->box = gtk_hbox_new(FALSE, 2);
+	ds->box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
 	g_signal_connect(G_OBJECT(ds->box), "destroy",
 			 G_CALLBACK(date_selection_destroy_cb), ds);
 
@@ -1070,7 +1043,7 @@ GtkWidget *date_selection_new(void)
 	g_signal_connect(G_OBJECT(ds->button), "size_allocate",
 			 G_CALLBACK(button_size_allocate_cb), ds->spin_y);
 
-	arrow = gtk_arrow_new(GTK_ARROW_DOWN, GTK_SHADOW_NONE);
+	arrow = gq_arrow_new(GTK_ARROW_DOWN);
 	gtk_container_add(GTK_CONTAINER(ds->button), arrow);
 	gtk_widget_show(arrow);
 
@@ -1175,12 +1148,11 @@ static gint sizer_default_handle_size(void)
 {
 	gint handle_size = 5;
 	GtkWidget *paned;
-	GtkStyle *style;
 
-	paned = gtk_hpaned_new();
+	paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
 
-	style = gtk_rc_get_style(paned);
-	gtk_widget_set_style(paned, style);
+	/* the style-class default for "handle-size" is available without fetching/
+	 * re-applying the RC style (both deprecated in GTK3) */
 	gtk_widget_style_get(paned, "handle_size", &handle_size, NULL);
 
 	gtk_widget_destroy(paned);
@@ -1225,20 +1197,20 @@ static gint sizer_motion_cb(GtkWidget *widget, GdkEventButton *bevent, gpointer 
 
 	if (sd->bounding_widget)
 		{
-		w = CLAMP(w, sd->sizer->allocation.width, sd->bounding_widget->allocation.width);
-		h = CLAMP(h, sd->sizer->allocation.height, sd->bounding_widget->allocation.height);
+		w = CLAMP(w, gq_widget_allocation(sd->sizer).width, gq_widget_allocation(sd->bounding_widget).width);
+		h = CLAMP(h, gq_widget_allocation(sd->sizer).height, gq_widget_allocation(sd->bounding_widget).height);
 		}
 	else
 		{
-		if (w < sd->sizer->allocation.width) w = sd->sizer->allocation.width;
-		if (h < sd->sizer->allocation.height) h = sd->sizer->allocation.height;
+		if (w < gq_widget_allocation(sd->sizer).width) w = gq_widget_allocation(sd->sizer).width;
+		if (h < gq_widget_allocation(sd->sizer).height) h = gq_widget_allocation(sd->sizer).height;
 		}
 
 	if (sd->hsize_max >= 0) w = MIN(w, sd->hsize_max);
 	if (sd->vsize_max >= 0) h = MIN(h, sd->vsize_max);
 
-	if (w == sd->parent->allocation.width) w = -1;
-	if (h == sd->parent->allocation.height) h = -1;
+	if (w == gq_widget_allocation(sd->parent).width) w = -1;
+	if (h == gq_widget_allocation(sd->parent).height) h = -1;
 
 	if (w > 0 || h > 0) gtk_widget_set_size_request(sd->parent, w, h);
 
@@ -1255,12 +1227,10 @@ static gint sizer_press_cb(GtkWidget *widget, GdkEventButton *bevent, gpointer d
 	sd->press_x = bevent->x_root;
 	sd->press_y = bevent->y_root;
 
-	sd->press_width = sd->parent->allocation.width;
-	sd->press_height = sd->parent->allocation.height;
+	sd->press_width = gq_widget_allocation(sd->parent).width;
+	sd->press_height = gq_widget_allocation(sd->parent).height;
 
-	gdk_pointer_grab(sd->sizer->window, FALSE,
-			 GDK_POINTER_MOTION_MASK | GDK_BUTTON_RELEASE_MASK,
-			 NULL, NULL, bevent->time);
+	gq_seat_pointer_grab(gtk_widget_get_window(sd->sizer), FALSE);
 	gtk_grab_add(sd->sizer);
 
 	return TRUE;
@@ -1272,10 +1242,10 @@ static gint sizer_release_cb(GtkWidget *widget, GdkEventButton *bevent, gpointer
 
 	if (bevent->button != 1) return FALSE;
 
-	if (gdk_pointer_is_grabbed() && GTK_WIDGET_HAS_GRAB(sd->sizer))
+	if (gq_pointer_is_grabbed() && gtk_widget_has_grab(sd->sizer))
 		{
 		gtk_grab_remove(sd->sizer);
-		gdk_pointer_ungrab(bevent->time);
+		gq_seat_ungrab();
 		}
 
 	sd->in_drag = FALSE;
@@ -1287,7 +1257,7 @@ static void sizer_set_prelight(SizerData *sd, gint prelit)
 {
 	sd->handle_prelit = prelit;
 	gtk_widget_queue_draw_area(sd->sizer, 0, 0,
-				   sd->sizer->allocation.width, sd->sizer->allocation.height);
+				   gq_widget_allocation(sd->sizer).width, gq_widget_allocation(sd->sizer).height);
 }
 
 static gint sizer_enter_cb(GtkWidget *widget, GdkEventCrossing *event, gpointer data)
@@ -1306,38 +1276,17 @@ static gint sizer_leave_cb(GtkWidget *widget, GdkEventCrossing *event, gpointer 
 	return TRUE;
 }
 
-static gint sizer_expose_cb(GtkWidget *widget, GdkEventExpose *event, gpointer data)
+static gboolean sizer_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data)
 {
-	SizerData *sd = data;
-	GdkRectangle clip;
-	GtkOrientation orientation;
-	GtkStateType state;
+	GtkStyleContext *context;
+	GtkAllocation alloc;
 
-	gdk_region_get_clipbox(event->region, &clip);
+	context = gtk_widget_get_style_context(widget);
+	alloc = gq_widget_allocation(widget);
 
-	if (sd->position & SIZER_POS_LEFT || sd->position & SIZER_POS_RIGHT)
-		{
-		orientation = GTK_ORIENTATION_VERTICAL;
-		}
-	else
-		{
-		orientation = GTK_ORIENTATION_HORIZONTAL;
-		}
-
-	if (sd->handle_prelit)
-		{
-		state = GTK_STATE_PRELIGHT;
-		}
-	else
-		{
-		state = widget->state;
-		}
-
-	gtk_paint_handle(widget->style, widget->window, state,
-			 GTK_SHADOW_NONE, &clip, widget, "paned",
-			 0, 0,
-			 widget->allocation.width, widget->allocation.height,
-			 orientation);
+	/* GTK3 renders the grip through the style context; orientation and
+	 * prelight are conveyed via the context's state/classes rather than args. */
+	gtk_render_handle(context, cr, 0, 0, alloc.width, alloc.height);
 
 	return TRUE;
 }
@@ -1357,12 +1306,12 @@ static void sizer_realize_cb(GtkWidget *widget, gpointer data)
 		n = (n != 0) ? GDK_FLEUR : GDK_SB_H_DOUBLE_ARROW;
 		}
 
-	if (n != 0 && widget->window)
+	if (n != 0 && gtk_widget_get_window(widget))
 		{
 		GdkCursor *cursor;
-		cursor = gdk_cursor_new(n);
-		gdk_window_set_cursor(widget->window, cursor);
-		gdk_cursor_unref(cursor);
+		cursor = gdk_cursor_new_for_display(gdk_display_get_default(), n);
+		gdk_window_set_cursor(gtk_widget_get_window(widget), cursor);
+		g_object_unref(cursor);
 		}
 }
 
@@ -1414,8 +1363,8 @@ GtkWidget *sizer_new(GtkWidget *parent, GtkWidget *bounding_widget,
 
 	g_signal_connect(sd->sizer, "realize",
 			 G_CALLBACK(sizer_realize_cb), sd);
-	g_signal_connect(sd->sizer, "expose_event",
-			 G_CALLBACK(sizer_expose_cb), sd);
+	g_signal_connect(sd->sizer, "draw",
+			 G_CALLBACK(sizer_draw_cb), sd);
 
 	handle_size = sizer_default_handle_size();
 

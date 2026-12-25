@@ -29,6 +29,7 @@
 #include "ui_tree_edit.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 #define COLLECT_DEF_WIDTH 440
@@ -955,8 +956,8 @@ static void collection_window_get_geometry(CollectWindow *cw)
 	if (!cw) return;
 
 	cd = cw->cd;
-	gdk_window_get_position (cw->window->window, &cd->window_x, &cd->window_y);
-	gdk_drawable_get_size(cw->window->window, &cd->window_w, &cd->window_h);
+	gdk_window_get_position (gtk_widget_get_window(cw->window), &cd->window_x, &cd->window_y);
+	cd->window_w = gdk_window_get_width(gtk_widget_get_window(cw->window)); cd->window_h = gdk_window_get_height(gtk_widget_get_window(cw->window));
 	cd->window_read = TRUE;
 }
 
@@ -1188,7 +1189,6 @@ CollectWindow *collection_window_new(const gchar *path)
 
 	gtk_window_set_resizable(GTK_WINDOW(cw->window), TRUE);
 	collection_window_update_title(cw);
-	gtk_window_set_wmclass(GTK_WINDOW(cw->window), "collection", "GQview");
 	gtk_container_set_border_width (GTK_CONTAINER (cw->window), 0);
 
 	g_signal_connect(G_OBJECT(cw->window), "delete_event",
@@ -1197,7 +1197,7 @@ CollectWindow *collection_window_new(const gchar *path)
 	g_signal_connect(G_OBJECT(cw->window),"key_press_event",
 			 G_CALLBACK(collection_window_keypress), cw);
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_add(GTK_CONTAINER(cw->window), vbox);
 	gtk_widget_show(vbox);
 
@@ -1205,7 +1205,7 @@ CollectWindow *collection_window_new(const gchar *path)
 	gtk_box_pack_start(GTK_BOX(vbox), cw->table->scrolled, TRUE, TRUE, 0);
 	gtk_widget_show(cw->table->scrolled);
 
-	cw->status_box = gtk_hbox_new(TRUE, 0);
+	cw->status_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0); gtk_box_set_homogeneous(GTK_BOX(cw->status_box), TRUE);
 	gtk_box_pack_start(GTK_BOX(vbox), cw->status_box, FALSE, FALSE, 0);
 	gtk_widget_show(cw->status_box);
 

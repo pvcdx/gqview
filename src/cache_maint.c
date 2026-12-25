@@ -251,7 +251,7 @@ static void cache_maintain_home_close_cb(GenericDialog *gd, gpointer data)
 {
 	CMData *cm = data;
 
-	if (!GTK_WIDGET_SENSITIVE(cm->button_close)) return;
+	if (!gtk_widget_get_sensitive(cm->button_close)) return;
 
 	cache_maintain_home_close(cm);
 }
@@ -325,12 +325,12 @@ void cache_maintain_home(gint metadata, gint clear, GtkWidget *parent)
 	generic_dialog_add_message(cm->gd, NULL, msg, NULL);
 	gtk_window_set_default_size(GTK_WINDOW(cm->gd->dialog), PURGE_DIALOG_WIDTH, -1);
 
-	hbox = gtk_hbox_new(FALSE, 0);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_box_pack_start(GTK_BOX(cm->gd->vbox), hbox, FALSE, FALSE, 5);
 	gtk_widget_show(hbox);
 
 	cm->entry = gtk_entry_new();
-	GTK_WIDGET_UNSET_FLAGS(cm->entry, GTK_CAN_FOCUS);
+	gtk_widget_set_can_focus(cm->entry, FALSE);
 	gtk_editable_set_editable(GTK_EDITABLE(cm->entry), FALSE);
 	gtk_box_pack_start(GTK_BOX(hbox), cm->entry, TRUE, TRUE, 0);
 	gtk_widget_show(cm->entry);
@@ -666,7 +666,7 @@ static void cache_manager_render_close_cb(GenericDialog *fd, gpointer data)
 {
 	CleanData *cd = data;
 
-	if (!GTK_WIDGET_SENSITIVE(cd->button_close)) return;
+	if (!gtk_widget_get_sensitive(cd->button_close)) return;
 
 	cache_manager_render_reset(cd);
 	generic_dialog_close(cd->gd);
@@ -781,7 +781,7 @@ static void cache_manager_render_start_cb(GenericDialog *fd, gpointer data)
 	CleanData *cd = data;
 	gchar *path;
 
-	if (cd->list || !GTK_WIDGET_SENSITIVE(cd->button_start)) return;
+	if (cd->list || !gtk_widget_get_sensitive(cd->button_start)) return;
 
 	path = remove_trailing_slash((gtk_entry_get_text(GTK_ENTRY(cd->entry))));
 	parse_out_relatives(path);
@@ -853,7 +853,7 @@ static void cache_manager_render_dialog(GtkWidget *widget, const gchar *path)
 	hbox = pref_box_new(cd->gd->vbox, FALSE, GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 
 	cd->progress = gtk_entry_new();
-	GTK_WIDGET_UNSET_FLAGS(cd->progress, GTK_CAN_FOCUS);
+	gtk_widget_set_can_focus(cd->progress, FALSE);
 	gtk_editable_set_editable(GTK_EDITABLE(cd->progress), FALSE);
 	gtk_entry_set_text(GTK_ENTRY(cd->progress), _("click start to begin"));
 	gtk_box_pack_start(GTK_BOX(hbox), cd->progress, TRUE, TRUE, 0);
@@ -875,7 +875,7 @@ static void cache_manager_standard_clean_close_cb(GenericDialog *gd, gpointer da
 {
 	CleanData *cd = data;
 
-	if (!GTK_WIDGET_SENSITIVE(cd->button_close)) return;
+	if (!gtk_widget_get_sensitive(cd->button_close)) return;
 
 	generic_dialog_close(cd->gd);
 
@@ -987,7 +987,7 @@ static void cache_manager_standard_clean_start_cb(GenericDialog *gd, gpointer da
 	GList *list;
 	gchar *path;
 
-	if (cd->list || !GTK_WIDGET_SENSITIVE(cd->button_start)) return;
+	if (cd->list || !gtk_widget_get_sensitive(cd->button_start)) return;
 
 	gtk_widget_set_sensitive(cd->button_start, FALSE);
 	gtk_widget_set_sensitive(cd->button_stop, TRUE);
@@ -1177,7 +1177,7 @@ void cache_manager_show(void)
 
 	buf = g_strconcat(_("Location:"), " ", homedir(), "/", GQVIEW_CACHE_RC_THUMB, NULL);
 	label = pref_label_new(group, buf);
-	gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+	gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 	g_free(buf);
 
 	table = pref_table_new(group, 2, 2, FALSE, FALSE);
@@ -1197,7 +1197,7 @@ void cache_manager_show(void)
 
 	buf = g_strconcat(_("Location:"), " ", homedir(), "/", THUMB_FOLDER_GLOBAL, NULL);
 	label = pref_label_new(group, buf);
-	gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+	gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 	g_free(buf);
 
 	table = pref_table_new(group, 2, 2, FALSE, FALSE);
@@ -1225,7 +1225,7 @@ void cache_manager_show(void)
 	
 	buf = g_strconcat(_("Location:"), " ", homedir(), "/", GQVIEW_CACHE_RC_METADATA, NULL);
 	label = pref_label_new(group, buf);
-	gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+	gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 	g_free(buf);
 
 	table = pref_table_new(group, 2, 1, FALSE, FALSE);

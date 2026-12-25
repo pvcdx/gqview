@@ -506,7 +506,7 @@ static void info_window_dnd_data_set(GtkWidget *widget, GdkDragContext *context,
 		text = uri_text_from_list(list, &len, plain_text);
 		g_list_free(list);
 
-		gtk_selection_data_set(selection_data, selection_data->target,
+		gtk_selection_data_set(selection_data, gtk_selection_data_get_target(selection_data),
 				       8, (guchar *)text, len);
 		g_free(text);
 		}
@@ -622,7 +622,7 @@ static void info_window_image_scroll_cb(ImageWindow *imd, GdkScrollDirection dir
 
 static void info_window_close(InfoData *id)
 {
-	gdk_drawable_get_size(id->window->window, &info_window_last_width, &info_window_last_height);
+	info_window_last_width = gdk_window_get_width(gtk_widget_get_window(id->window)); info_window_last_height = gdk_window_get_height(gtk_widget_get_window(id->window));
 	info_window_last_width = MAX(info_window_last_width, DEF_PROPERTY_WIDTH);
 	info_window_last_height = MAX(info_window_last_height, DEF_PROPERTY_HEIGHT);
 
@@ -682,7 +682,6 @@ void info_window_new(const gchar *path, GList *list)
 
 	gtk_window_set_resizable(GTK_WINDOW(id->window), TRUE);
 	gtk_window_set_title(GTK_WINDOW(id->window), _("Image properties - GQview"));
-	gtk_window_set_wmclass(GTK_WINDOW(id->window), "properties", "GQview");
 
 	geometry.min_width = 32;
 	geometry.min_height = 32;
@@ -700,7 +699,7 @@ void info_window_new(const gchar *path, GList *list)
 	g_signal_connect(G_OBJECT(id->window), "destroy",
 			 G_CALLBACK(info_window_destroy_cb), id);
 
-	paned = gtk_hpaned_new();
+	paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
 	gtk_container_add(GTK_CONTAINER(id->window), paned);
 	gtk_widget_show(paned);
 
@@ -714,7 +713,7 @@ void info_window_new(const gchar *path, GList *list)
 	gtk_paned_pack1(GTK_PANED(paned), id->image->widget, FALSE, TRUE);
 	gtk_widget_show(id->image->widget);
 
-	main_vbox = gtk_vbox_new(FALSE, 0);
+	main_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_paned_pack2(GTK_PANED(paned), main_vbox, TRUE, TRUE);
 	gtk_widget_show(main_vbox);
 

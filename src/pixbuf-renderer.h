@@ -12,8 +12,8 @@
 #ifndef PIXBUF_RENDERER_H
 #define PIXBUF_RENDERER_H
 
-#include <gtk/gtkeventbox.h>
-#include <gtk/gtkwindow.h>
+#include <gtk/gtk.h>
+#include "gtk3compat.h"
 
 
 #define TYPE_PIXBUF_RENDERER		(pixbuf_renderer_get_type())
@@ -46,6 +46,8 @@ struct _PixbufRenderer
 	gint image_height;
 
 	GdkPixbuf *pixbuf;
+
+	GdkColor background;	/* image-area background colour (letterbox border) */
 
 	gint window_width;	/* allocated size of window (drawing area) */
 	gint window_height;
@@ -129,7 +131,7 @@ struct _PixbufRenderer
 	gint scroller_yinc;
 
 	GList *overlay_list;
-	GdkPixmap *overlay_buffer;
+	cairo_surface_t *overlay_buffer;
 };
 
 struct _PixbufRendererClass

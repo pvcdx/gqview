@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "collect-table.h"
 
 #include "cellrenderericon.h"
@@ -37,6 +38,7 @@
 #define MARKER_HEIGHT 32
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 /* between these, the icon width is increased by thumb_max_width / 2 */
 #define THUMB_MIN_ICON_WIDTH 128
@@ -197,7 +199,7 @@ static void collection_table_toggle_filenames(CollectTable *ct)
 	ct->show_text = !ct->show_text;
 	show_icon_names = ct->show_text;
 
-	collection_table_populate_at_new_size(ct, ct->listview->allocation.width, ct->listview->allocation.height, TRUE);
+	collection_table_populate_at_new_size(ct, gq_widget_allocation(ct->listview).width, gq_widget_allocation(ct->listview).height, TRUE);
 }
 
 static gint collection_table_get_icon_width(CollectTable *ct)
@@ -439,7 +441,7 @@ static void tip_show(CollectTable *ct)
 
 	if (ct->tip_window) return;
 
-	gdk_window_get_pointer(ct->listview->window, &x, &y, NULL);
+	gq_window_get_pointer(gtk_widget_get_window(ct->listview), &x, &y, NULL);
 
 	ct->tip_info = collection_table_find_data_by_coord(ct, x, y, NULL);
 	if (!ct->tip_info) return;
@@ -454,9 +456,9 @@ static void tip_show(CollectTable *ct)
 	gtk_container_add(GTK_CONTAINER(ct->tip_window), label);
 	gtk_widget_show(label);
 
-	gdk_window_get_pointer(NULL, &x, &y, NULL);
+	gq_window_get_pointer(NULL, &x, &y, NULL);
 
-	if (!GTK_WIDGET_REALIZED(ct->tip_window)) gtk_widget_realize(ct->tip_window);
+	if (!gtk_widget_get_realized(ct->tip_window)) gtk_widget_realize(ct->tip_window);
 	gtk_window_move(GTK_WINDOW(ct->tip_window), x + 16, y + 16);
 	gtk_widget_show(ct->tip_window);
 }
@@ -509,7 +511,7 @@ static void tip_update(CollectTable *ct, CollectInfo *info)
 		{
 		gint x, y;
 
-		gdk_window_get_pointer(NULL, &x, &y, NULL);
+		gq_window_get_pointer(NULL, &x, &y, NULL);
 		gtk_window_move(GTK_WINDOW(ct->tip_window), x + 16, y + 16);
 
 		if (info != ct->tip_info)
@@ -991,8 +993,8 @@ static gint page_height(CollectTable *ct)
 	gint row_height;
 	gint ret;
 
-	adj = gtk_tree_view_get_vadjustment(GTK_TREE_VIEW(ct->listview));
-	page_size = (gint)adj->page_increment;
+	adj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(GTK_TREE_VIEW(ct->listview)));
+	page_size = (gint)gtk_adjustment_get_page_increment(adj);
 
 	row_height = thumb_max_height + THUMB_BORDER_PADDING * 2;
 	if (ct->show_text) row_height += thumb_max_height / 3;
@@ -1001,24 +1003,6 @@ static gint page_height(CollectTable *ct)
 	if (ret < 1) ret = 1;
 
 	return ret;
-}
-
-static void collection_table_menu_pos_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	CollectTable *ct = data;
-	GtkTreeModel *store;
-	GtkTreeIter iter;
-	gint column;
-	GtkTreePath *tpath;
-	gint cw, ch;
-
-	if (!collection_table_find_iter(ct, ct->click_info, &iter, &column)) return;
-	store = gtk_tree_view_get_model(GTK_TREE_VIEW(ct->listview));
-	tpath = gtk_tree_model_get_path(store, &iter);
-	tree_view_get_cell_clamped(GTK_TREE_VIEW(ct->listview), tpath, column, FALSE, x, y, &cw, &ch);
-	gtk_tree_path_free(tpath);
-	*y += ch;
-	popup_menu_position_clamp(menu, x, y, 0);
 }
 
 static gint collection_table_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer data)
@@ -1086,7 +1070,18 @@ static gint collection_table_press_key_cb(GtkWidget *widget, GdkEventKey *event,
 			tip_unschedule(ct);
 
 			ct->popup = collection_table_popup_menu(ct, (info != NULL));
-			gtk_menu_popup(GTK_MENU(ct->popup), NULL, NULL, collection_table_menu_pos_cb, ct, 0, GDK_CURRENT_TIME);
+			{
+			GtkTreeIter iter;
+			GtkTreePath *tpath = NULL;
+			gint column = 0;
+
+			if (info && collection_table_find_iter(ct, info, &iter, &column))
+				{
+				tpath = gtk_tree_model_get_path(gtk_tree_view_get_model(GTK_TREE_VIEW(ct->listview)), &iter);
+				}
+			popup_menu_at_cell(ct->popup, GTK_TREE_VIEW(ct->listview), tpath, column);
+			if (tpath) gtk_tree_path_free(tpath);
+			}
 			break;
 		default:
 			stop_signal = FALSE;
@@ -1132,7 +1127,7 @@ static gint collection_table_press_key_cb(GtkWidget *widget, GdkEventKey *event,
 	if (stop_signal)
 		{
 #if 0
-		g_signal_stop_emission_by_name(GTK_OBJECT(widget), "key_press_event");
+		g_signal_stop_emission_by_name(G_OBJECT(widget), "key_press_event");
 #endif
 		tip_unschedule(ct);
 		}
@@ -1157,7 +1152,7 @@ static CollectInfo *collection_table_insert_find(CollectTable *ct, CollectInfo *
 
 	store = gtk_tree_view_get_model(GTK_TREE_VIEW(ct->listview));
 
-	if (!use_coord) gdk_window_get_pointer(ct->listview->window, &x, &y, NULL);
+	if (!use_coord) gq_window_get_pointer(gtk_widget_get_window(ct->listview), &x, &y, NULL);
 
 	if (source)
 		{
@@ -1247,17 +1242,36 @@ static CollectInfo *collection_table_insert_point(CollectTable *ct, gint x, gint
 	return info;
 }
 
+/* Draw the drag-reorder insertion marker over the icon list (GTK3 draw signal);
+ * replaces the old coloured child GdkWindow. */
+static gboolean collection_table_marker_draw_cb(GtkWidget *widget, cairo_t *cr, gpointer data)
+{
+	CollectTable *ct = data;
+	gint wx, wy;
+
+	if (!ct->marker_show || !ct->marker_pixbuf) return FALSE;
+
+	/* marker_x/y are in bin-window coordinates; translate to widget coordinates */
+	gtk_tree_view_convert_bin_window_to_widget_coords(GTK_TREE_VIEW(ct->listview),
+							  ct->marker_x, ct->marker_y, &wx, &wy);
+	gdk_cairo_set_source_pixbuf(cr, ct->marker_pixbuf, wx, wy);
+	cairo_paint(cr);
+
+	return FALSE;
+}
+
 static void collection_table_insert_marker(CollectTable *ct, CollectInfo *info, gint enable)
 {
-	gint row, col;
 	gint after = FALSE;
 	GdkRectangle cell;
 
 	if (!enable)
 		{
-		if (ct->marker_window) gdk_window_destroy(ct->marker_window);
-		ct->marker_window = NULL;
-
+		if (ct->marker_show)
+			{
+			ct->marker_show = FALSE;
+			gtk_widget_queue_draw(ct->listview);
+			}
 		return;
 		}
 
@@ -1266,68 +1280,24 @@ static void collection_table_insert_marker(CollectTable *ct, CollectInfo *info, 
 	/* this setting does not take into account (after), but since it is not really used... */
 	ct->marker_info = info;
 
-	row = -1;
-	col = -1;
-
-	if (!ct->marker_window)
-		{
-		GdkWindow *parent;
-		GdkWindowAttr attributes;
-		gint attributes_mask;
-		GdkPixmap *pixmap;
-		GdkBitmap *mask;
-		GdkPixbuf *pb;
-		gint w, h;
-
-		parent = gtk_tree_view_get_bin_window(GTK_TREE_VIEW(ct->listview));
-
-		pb = gdk_pixbuf_new_from_xpm_data((const char **)marker_xpm);
-		gdk_pixbuf_render_pixmap_and_mask(pb, &pixmap, &mask, 128);
-		gdk_pixbuf_unref(pb);
-
-		gdk_drawable_get_size(pixmap, &w, &h);
-
-		attributes.window_type = GDK_WINDOW_CHILD;
-		attributes.wclass = GDK_INPUT_OUTPUT;
-		attributes.width = w;
-		attributes.height = h;
-		attributes.event_mask = gtk_widget_get_events(ct->listview);
-		attributes_mask = 0;
-
-		ct->marker_window = gdk_window_new(parent, &attributes, attributes_mask);
-		gdk_window_set_back_pixmap(ct->marker_window, pixmap, FALSE);
-		gdk_window_shape_combine_mask(ct->marker_window, mask, 0, 0);
-
-		g_object_unref(pixmap);
-		if (mask) g_object_unref(mask);
-		}
+	if (!ct->marker_pixbuf)
+		ct->marker_pixbuf = gdk_pixbuf_new_from_xpm_data((const char **)marker_xpm);
 
 	if (info)
 		{
-		gint x, y;
-		gint w, h;
+		gint w = gdk_pixbuf_get_width(ct->marker_pixbuf);
+		gint h = gdk_pixbuf_get_height(ct->marker_pixbuf);
 
-		gdk_drawable_get_size(ct->marker_window, &w, &h);
-
-		if (!after)
-			{
-			x = cell.x;
-			}
-		else
-			{
-			x = cell.x + cell.width;
-			}
-		x -= (w / 2);
-		y = cell.y + (cell.height / 2) - (h / 2);
-
-		gdk_window_move(ct->marker_window, x, y);
-		gdk_window_clear(ct->marker_window);
-		if (!gdk_window_is_visible(ct->marker_window)) gdk_window_show(ct->marker_window);
+		ct->marker_x = (after ? cell.x + cell.width : cell.x) - (w / 2);
+		ct->marker_y = cell.y + (cell.height / 2) - (h / 2);
+		ct->marker_show = TRUE;
 		}
 	else
 		{
-		if (gdk_window_is_visible(ct->marker_window)) gdk_window_hide(ct->marker_window);
+		ct->marker_show = FALSE;
 		}
+
+	gtk_widget_queue_draw(ct->listview);
 }
 
 /*
@@ -1362,9 +1332,9 @@ static gint collection_table_auto_scroll_idle_cb(gpointer data)
 
 	if (ct->drop_idle_id == -1) return FALSE;
 
-	window = ct->listview->window;
-	gdk_window_get_pointer(window, &x, &y, NULL);
-	gdk_drawable_get_size(window, &w, &h);
+	window = gtk_widget_get_window(ct->listview);
+	gq_window_get_pointer(window, &x, &y, NULL);
+	w = gdk_window_get_width(window); h = gdk_window_get_height(window);
 	if (x >= 0 && x < w && y >= 0 && y < h)
 		{
 		collection_table_motion_update(ct, x, y, TRUE);
@@ -1397,7 +1367,7 @@ static void collection_table_scroll(CollectTable *ct, gint scroll)
 		}
 	else
 		{
-		GtkAdjustment *adj = gtk_tree_view_get_vadjustment(GTK_TREE_VIEW(ct->listview));
+		GtkAdjustment *adj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(GTK_TREE_VIEW(ct->listview)));
 		widget_auto_scroll_start(ct->listview, adj, -1, thumb_max_height / 2,
 					 collection_table_auto_scroll_notify_cb, ct);
 		}
@@ -1441,14 +1411,14 @@ static gint collection_table_press_cb(GtkWidget *widget, GdkEventButton *bevent,
 					layout_image_set_collection(NULL, ct->cd, info);
 					}
 				}
-			else if (!GTK_WIDGET_HAS_FOCUS(ct->listview))
+			else if (!gtk_widget_has_focus(ct->listview))
 				{
 				gtk_widget_grab_focus(ct->listview);
 				}
 			break;
 		case 3:
 			ct->popup = collection_table_popup_menu(ct, (info != NULL));
-			gtk_menu_popup(GTK_MENU(ct->popup), NULL, NULL, NULL, NULL, bevent->button, bevent->time);
+			gtk_menu_popup_at_pointer(GTK_MENU(ct->popup), NULL);
 			break;
 		default:
 			break;
@@ -1537,6 +1507,11 @@ static gboolean collection_table_destroy_node_cb(GtkTreeModel *store, GtkTreePat
 	GList *list;
 
 	gtk_tree_model_get(store, iter, CTABLE_COLUMN_POINTER, &list, -1);
+
+	/* GTK (accessibility support) asks for the contents of the remaining rows
+	 * while the store is being cleared, so do not leave a freed list behind
+	 */
+	gtk_list_store_set(GTK_LIST_STORE(store), iter, CTABLE_COLUMN_POINTER, NULL, -1);
 	g_list_free(list);
 
 	return FALSE;
@@ -1593,7 +1568,7 @@ static void collection_table_populate(CollectTable *ct, gint resize)
 			gtk_tree_view_column_set_visible(column, (i < ct->columns));
 			gtk_tree_view_column_set_fixed_width(column, thumb_width + (THUMB_BORDER_PADDING * 6));
 
-			list = gtk_tree_view_column_get_cell_renderers(column);
+			list = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(column));
 			cell = (list) ? list->data : NULL;
 			g_list_free(list);
 
@@ -1604,7 +1579,7 @@ static void collection_table_populate(CollectTable *ct, gint resize)
 							     "show_text", ct->show_text, NULL);
 				}
 			}
-		if (GTK_WIDGET_REALIZED(ct->listview)) gtk_tree_view_columns_autosize(GTK_TREE_VIEW(ct->listview));
+		if (gtk_widget_get_realized(ct->listview)) gtk_tree_view_columns_autosize(GTK_TREE_VIEW(ct->listview));
 		}
 
 	row = -1;
@@ -2051,7 +2026,7 @@ static void collection_table_dnd_get(GtkWidget *widget, GdkDragContext *context,
 			break;
 		}
 
-	gtk_selection_data_set(selection_data, selection_data->target,
+	gtk_selection_data_set(selection_data, gtk_selection_data_get_target(selection_data),
 			       8, (guchar *)uri_text, total);
 	g_free(uri_text);
 }
@@ -2069,7 +2044,7 @@ static void collection_table_dnd_receive(GtkWidget *widget, GdkDragContext *cont
 	CollectInfo *drop_info;
 	GList *work;
 
-	if (debug) printf("%s\n", selection_data->data);
+	if (debug) printf("%s\n", gtk_selection_data_get_data(selection_data));
 
 	collection_table_scroll(ct, FALSE);
 	collection_table_insert_marker(ct, NULL, FALSE);
@@ -2079,7 +2054,7 @@ static void collection_table_dnd_receive(GtkWidget *widget, GdkDragContext *cont
 	switch (info)
 		{
 		case TARGET_APP_COLLECTION_MEMBER:
-			source = collection_from_dnd_data((gchar *)selection_data->data, &list, &info_list);
+			source = collection_from_dnd_data((gchar *)gtk_selection_data_get_data(selection_data), &list, &info_list);
 			if (source)
 				{
 				if (source == ct->cd)
@@ -2103,7 +2078,7 @@ static void collection_table_dnd_receive(GtkWidget *widget, GdkDragContext *cont
 				else
 					{
 					/* it is a move/copy across collections */
-					if (context->action == GDK_ACTION_MOVE)
+					if (gdk_drag_context_get_selected_action(context) == GDK_ACTION_MOVE)
 						{
 						collection_remove_by_info_list(source, info_list);
 						}
@@ -2112,7 +2087,7 @@ static void collection_table_dnd_receive(GtkWidget *widget, GdkDragContext *cont
 				}
 			break;
 		case TARGET_URI_LIST:
-			list = uri_list_from_text((gchar *)selection_data->data, TRUE);
+			list = uri_list_from_text((gchar *)gtk_selection_data_get_data(selection_data), TRUE);
 			work = list;
 			while (work)
 				{
@@ -2123,7 +2098,7 @@ static void collection_table_dnd_receive(GtkWidget *widget, GdkDragContext *cont
 					ct->drop_list = list;
 					ct->drop_info = drop_info;
 					menu = collection_table_drop_menu(ct);
-					gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, 0, time);
+					popup_menu_at_pointer(menu, ct->listview);
 					return;
 					}
 				work = work->next;
@@ -2227,7 +2202,6 @@ static void collection_table_cell_data_cb(GtkTreeViewColumn *tree_column, GtkCel
 {
 	ColumnData *cd = data;
 	CollectTable *ct;
-	GtkStyle *style;
 	GList *list;
 	CollectInfo *info;
 	GdkColor color_fg;
@@ -2238,16 +2212,15 @@ static void collection_table_cell_data_cb(GtkTreeViewColumn *tree_column, GtkCel
 	gtk_tree_model_get(tree_model, iter, CTABLE_COLUMN_POINTER, &list, -1);
 	info = g_list_nth_data(list, cd->number);
 
-	style = gtk_widget_get_style(ct->listview);
 	if (info && (info->flag_mask & SELECTION_SELECTED) )
 		{
-		memcpy(&color_fg, &style->text[GTK_STATE_SELECTED], sizeof(color_fg));
-		memcpy(&color_bg, &style->base[GTK_STATE_SELECTED], sizeof(color_bg));
+		gq_widget_theme_color(ct->listview, "theme_selected_fg_color", &color_fg);
+		gq_widget_theme_color(ct->listview, "theme_selected_bg_color", &color_bg);
 		}
 	else
 		{
-		memcpy(&color_fg, &style->text[GTK_STATE_NORMAL], sizeof(color_fg));
-		memcpy(&color_bg, &style->base[GTK_STATE_NORMAL], sizeof(color_bg));
+		gq_widget_theme_color(ct->listview, "theme_text_color", &color_fg);
+		gq_widget_theme_color(ct->listview, "theme_base_color", &color_bg);
 		}
 
 	if (info && (info->flag_mask & SELECTION_PRELIGHT))
@@ -2262,11 +2235,16 @@ static void collection_table_cell_data_cb(GtkTreeViewColumn *tree_column, GtkCel
 		{
 		if (info)
 			{
+			GdkRGBA rgba_fg, rgba_bg;
+
+			gq_color_to_rgba(&color_fg, &rgba_fg);
+			gq_color_to_rgba(&color_bg, &rgba_bg);
+
 			g_object_set(cell,	"pixbuf", info->pixbuf,
 						"text", filename_from_path(info->path),
-						"cell-background-gdk", &color_bg,
+						"cell-background-rgba", &rgba_bg,
 						"cell-background-set", TRUE,
-						"foreground-gdk", &color_fg,
+						"foreground-rgba", &rgba_fg,
 						"foreground-set", TRUE,
 						"has-focus", (ct->focus_info == info), NULL);
 			}
@@ -2321,7 +2299,7 @@ static void collection_table_destroy(GtkWidget *widget, gpointer data)
 
 	if (ct->popup)
 		{
-		g_signal_handlers_disconnect_matched(GTK_OBJECT(ct->popup), G_SIGNAL_MATCH_DATA,
+		g_signal_handlers_disconnect_matched(G_OBJECT(ct->popup), G_SIGNAL_MATCH_DATA,
 						     0, 0, 0, NULL, ct);
 		gtk_widget_destroy(ct->popup);
 		}
@@ -2330,6 +2308,8 @@ static void collection_table_destroy(GtkWidget *widget, gpointer data)
 
 	tip_unschedule(ct);
 	collection_table_scroll(ct, FALSE);
+
+	if (ct->marker_pixbuf) g_object_unref(ct->marker_pixbuf);
 
 	g_free(ct);
 }
@@ -2359,7 +2339,10 @@ CollectTable *collection_table_new(CollectionData *cd)
 	ct->tip_window = NULL;
 	ct->tip_delay_id = -1;
 
-	ct->marker_window = NULL;
+	ct->marker_pixbuf = NULL;
+	ct->marker_x = 0;
+	ct->marker_y = 0;
+	ct->marker_show = FALSE;
 	ct->marker_info = NULL;
 
 	ct->status_label = NULL;
@@ -2405,6 +2388,8 @@ CollectTable *collection_table_new(CollectionData *cd)
 
 	g_signal_connect(G_OBJECT(ct->listview), "destroy",
 			 G_CALLBACK(collection_table_destroy), ct);
+	g_signal_connect_after(G_OBJECT(ct->listview), "draw",
+			 G_CALLBACK(collection_table_marker_draw_cb), ct);
 	g_signal_connect(G_OBJECT(ct->listview), "size_allocate",
 			 G_CALLBACK(collection_table_sized), ct);
 	g_signal_connect(G_OBJECT(ct->listview), "key_press_event",

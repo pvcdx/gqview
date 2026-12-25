@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include <locale.h>
 
 #include "cache.h"
 #include "collect.h"
@@ -36,6 +37,7 @@
 #include "ui_utildlg.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 #include <math.h>
@@ -76,9 +78,9 @@ gint window_maximized(GtkWidget *window)
 {
 	GdkWindowState state;
 
-	if (!window || !window->window) return FALSE;
+	if (!window || !gtk_widget_get_window(window)) return FALSE;
 
-	state = gdk_window_get_state(window->window);
+	state = gdk_window_get_state(gtk_widget_get_window(window));
 	return (state & GDK_WINDOW_STATE_MAXIMIZED);
 }
 
@@ -154,7 +156,10 @@ static void help_browser_command(const gchar *command, const gchar *path)
 
 	if (debug) printf("Help command post [%s]\n", result);
 
-	system(result);
+	if (system(result) == -1)
+		{
+		/* ignore failure to launch the help command */
+		}
 
 	g_free(result);
 }
@@ -667,7 +672,10 @@ static void gqview_remote_control(const gchar *arg_exec, GList *remote_list, con
 		if (debug) g_string_append(command, " --debug");
 
 		g_string_append(command, " &");
-		system(command->str);
+		if (system(command->str) == -1)
+			{
+			/* ignore failure to relaunch */
+			}
 		g_string_free(command, TRUE);
 
 		while (!rc && retry_count > 0)
@@ -1254,7 +1262,7 @@ int main (int argc, char *argv[])
 	gchar *bufl;
 
 	/* setup locale, i18n */
-	gtk_set_locale();
+	setlocale(LC_ALL, "");
 	bindtextdomain(PACKAGE, GQVIEW_LOCALEDIR);
 	bind_textdomain_codeset(PACKAGE, "UTF-8");
 	textdomain(PACKAGE);

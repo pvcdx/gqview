@@ -12,6 +12,7 @@
 #ifdef HAVE_CONFIG_H
 #  include "config.h"
 #endif
+#include "gtk3compat.h"
 #include "intl.h"
  
 #include <stdio.h>
@@ -23,6 +24,7 @@
 #include "ui_spinner.h"
 
 #include "ui_icons.h"
+#include "pixbuf_util.h"
 #include "ui_fileops.h"
 
 
@@ -148,7 +150,7 @@ GtkWidget *spinner_new(const gchar *path, gint interval)
 		gint n;
 		gint w, h;
 
-		pb = gdk_pixbuf_new_from_inline (-1, icon_spinner, FALSE, NULL);
+		pb = pixbuf_new_from_pixdata(icon_spinner);
 		w = gdk_pixbuf_get_width(pb);
 		h = gdk_pixbuf_get_height(pb) / SPINNER_FRAMES;
 		for (n = 0; n < SPINNER_FRAMES; n++)
@@ -169,7 +171,7 @@ GtkWidget *spinner_new(const gchar *path, gint interval)
 		}
 	else
 		{
-		sp->image = gtk_image_new_from_stock(GTK_STOCK_MISSING_IMAGE, GTK_ICON_SIZE_DIALOG);
+		sp->image = gq_image_new_from_stock(GTK_STOCK_MISSING_IMAGE, GTK_ICON_SIZE_DIALOG);
 		}
 
 	g_object_set_data(G_OBJECT(sp->image), "spinner", sp);

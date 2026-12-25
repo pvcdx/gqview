@@ -234,5 +234,14 @@ gint exif_tiff_parse(ExifData *exif, unsigned char *tiff, guint size, ExifMarker
 gchar *exif_text_list_find_value(ExifTextList *list, guint value);
 
 
+/* TRUE when size bytes starting at offset lie inside a buffer of len bytes.
+ * Offsets and sizes come straight from the file, so never add them together:
+ * the sum can wrap around and defeat the test.
+ */
+static inline gint exif_range_ok(guint len, guint offset, guint size)
+{
+	return (offset <= len && len - offset >= size);
+}
+
 #endif
 

@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 
 
 GList *filename_filter = NULL;

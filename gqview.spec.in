@@ -12,7 +12,7 @@ BuildRoot: %{_tmppath}/%{name}-%{version}-root
 
 URL: http://gqview.sourceforge.net
 
-Requires: gtk2 >= 2.4.0
+Requires: gtk3 >= 3.22.0
 
 %description
 GQview is a browser for graphics files.

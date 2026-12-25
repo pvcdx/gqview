@@ -201,7 +201,7 @@ static void thumb_loader_done_cb(ImageLoader *il, gpointer data)
 	else
 		{
 		tl->pixbuf = pixbuf;
-		gdk_pixbuf_ref(tl->pixbuf);
+		g_object_ref(tl->pixbuf);
 		save = il->shrunk;
 		}
 
@@ -434,7 +434,7 @@ GdkPixbuf *thumb_loader_get_pixbuf(ThumbLoader *tl, gint with_fallback)
 
 			tmp = pixbuf;
 			pixbuf = gdk_pixbuf_scale_simple(tmp, w, h, GDK_INTERP_NEAREST);
-			gdk_pixbuf_unref(tmp);
+			g_object_unref(tmp);
 			}
 		}
 	else
@@ -491,7 +491,7 @@ void thumb_loader_free(ThumbLoader *tl)
 		return;
 		}
 
-	if (tl->pixbuf) gdk_pixbuf_unref(tl->pixbuf);
+	if (tl->pixbuf) g_object_unref(tl->pixbuf);
 	image_loader_free(tl->il);
 	g_free(tl->path);
 
@@ -518,11 +518,11 @@ gint thumb_from_xpm_d(const char **data, gint max_w, gint max_h, GdkPixmap **pix
 
 		tmp = pixbuf;
 		pixbuf = gdk_pixbuf_scale_simple(tmp, w, h, GDK_INTERP_NEAREST);
-		gdk_pixbuf_unref(tmp);
+		g_object_unref(tmp);
 		}
 
 	gdk_pixbuf_render_pixmap_and_mask(pixbuf, pixmap, mask, 128);
-	gdk_pixbuf_unref(pixbuf);
+	g_object_unref(pixbuf);
 
 	return w;
 }
@@ -554,8 +554,7 @@ static guchar *load_xv_thumbnail(gchar *filename, gint *widthp, gint *heightp)
 	file = fopen(filename, "rt");
 	if(!file) return NULL;
 
-	fgets(buffer, XV_BUFFER, file);
-	if(strncmp(buffer, "P7 332", 6) != 0)
+	if (!fgets(buffer, XV_BUFFER, file) || strncmp(buffer, "P7 332", 6) != 0)
 		{
 		fclose(file);
 		return NULL;
@@ -661,7 +660,7 @@ static GdkPixbuf *get_xv_thumbnail(gchar *thumb_filename, gint max_w, gint max_h
 
 			tmp = pixbuf;
 			pixbuf = gdk_pixbuf_scale_simple(tmp, width, height, GDK_INTERP_NEAREST);
-			gdk_pixbuf_unref(tmp);
+			g_object_unref(tmp);
 			}
 	
 		return pixbuf;

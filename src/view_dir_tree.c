@@ -10,6 +10,7 @@
  */
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "view_dir_tree.h"
 
 
@@ -26,6 +27,7 @@
 #include "ui_tree_edit.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 #define VDTREE_INDENT 14
@@ -70,12 +72,12 @@ static void set_cursor(GtkWidget *widget, GdkCursorType cursor_type)
 {
 	GdkCursor *cursor = NULL;
 
-	if (!widget || !widget->window) return;
+	if (!widget || !gtk_widget_get_window(widget)) return;
 
-	if (cursor_type > -1) cursor = gdk_cursor_new (cursor_type);
-	gdk_window_set_cursor (widget->window, cursor);
-	if (cursor) gdk_cursor_unref(cursor);
-	gdk_flush();
+	if (cursor_type > -1) cursor = gdk_cursor_new_for_display(gdk_display_get_default(), cursor_type);
+	gdk_window_set_cursor (gtk_widget_get_window(widget), cursor);
+	if (cursor) g_object_unref(cursor);
+	gdk_display_flush(gdk_display_get_default());
 }
 
 static void vdtree_busy_push(ViewDirTree *vdt)
@@ -577,7 +579,7 @@ static void vdtree_dnd_get(GtkWidget *widget, GdkDragContext *context,
 
 	if (uri_text)
 		{
-		gtk_selection_data_set(selection_data, selection_data->target,
+		gtk_selection_data_set(selection_data, gtk_selection_data_get_target(selection_data),
 				       8, (guchar *)uri_text, length);
 		g_free(uri_text);
 		}
@@ -632,14 +634,14 @@ static void vdtree_dnd_drop_receive(GtkWidget *widget,
 		GList *list;
 		gint active;
 
-		list = uri_list_from_text((gchar *)selection_data->data, TRUE);
+		list = uri_list_from_text((gchar *)gtk_selection_data_get_data(selection_data), TRUE);
 		if (!list) return;
 
 		active = access_file(fd->path, W_OK | X_OK);
 
 		vdtree_color_set(vdt, fd, TRUE);
 		vdt->popup = vdtree_drop_menu(vdt, active);
-		gtk_menu_popup(GTK_MENU(vdt->popup), NULL, NULL, NULL, NULL, 0, time);
+		popup_menu_at_pointer(vdt->popup, widget);
 
 		vdt->drop_fd = fd;
 		vdt->drop_list = list;
@@ -720,9 +722,9 @@ static gint vdtree_auto_scroll_idle_cb(gpointer data)
 		gint x, y;
 		gint w, h;
 
-		window = vdt->treeview->window;
-		gdk_window_get_pointer(window, &x, &y, NULL);
-		gdk_drawable_get_size(window, &w, &h);
+		window = gtk_widget_get_window(vdt->treeview);
+		gq_window_get_pointer(window, &x, &y, NULL);
+		w = gdk_window_get_width(window); h = gdk_window_get_height(window);
 		if (x >= 0 && x < w && y >= 0 && y < h)
 			{
 			vdtree_drop_update(vdt, x, y);
@@ -758,14 +760,14 @@ static gint vdtree_dnd_drop_motion(GtkWidget *widget, GdkDragContext *context,
 		}
 	else
 		{
-		gdk_drag_status(context, context->suggested_action, time);
+		gdk_drag_status(context, gdk_drag_context_get_suggested_action(context), time);
 		}
 
 	vdtree_drop_update(vdt, x, y);
 
 	if (vdt->drop_fd)
 		{
-		GtkAdjustment *adj = gtk_tree_view_get_vadjustment(GTK_TREE_VIEW(vdt->treeview));
+		GtkAdjustment *adj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(GTK_TREE_VIEW(vdt->treeview)));
 		widget_auto_scroll_start(vdt->treeview, adj, -1, -1, vdtree_auto_scroll_notify_cb, vdt);
 		}
 
@@ -1357,23 +1359,6 @@ const gchar *vdtree_row_get_path(ViewDirTree *vdt, gint row)
  *----------------------------------------------------------------------------
  */
 
-static void vdtree_menu_position_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	ViewDirTree *vdt = data;
-	GtkTreeModel *store;
-	GtkTreeIter iter;
-	GtkTreePath *tpath;
-	gint cw, ch;
-
-	if (vdtree_find_row(vdt, vdt->click_fd, &iter, NULL) < 0) return;
-	store = gtk_tree_view_get_model(GTK_TREE_VIEW(vdt->treeview));
-	tpath = gtk_tree_model_get_path(store, &iter);
-	tree_view_get_cell_clamped(GTK_TREE_VIEW(vdt->treeview), tpath, 0, TRUE, x, y, &cw, &ch);
-	gtk_tree_path_free(tpath);
-	*y += ch;
-	popup_menu_position_clamp(menu, x, y, 0);
-}
-
 static gint vdtree_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer data)
 {
 	ViewDirTree *vdt = data;
@@ -1403,7 +1388,13 @@ static gint vdtree_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer 
 			vdtree_color_set(vdt, vdt->click_fd, TRUE);
 
 			vdt->popup = vdtree_pop_menu(vdt, vdt->click_fd);
-			gtk_menu_popup(GTK_MENU(vdt->popup), NULL, NULL, vdtree_menu_position_cb, vdt, 0, GDK_CURRENT_TIME);
+			{
+			GtkTreePath *tpath;
+
+			gtk_tree_view_get_cursor(GTK_TREE_VIEW(vdt->treeview), &tpath, NULL);
+			popup_menu_at_cell(vdt->popup, GTK_TREE_VIEW(vdt->treeview), tpath, 0);
+			if (tpath) gtk_tree_path_free(tpath);
+			}
 
 			return TRUE;
 			break;
@@ -1492,8 +1483,7 @@ static gint vdtree_press_cb(GtkWidget *widget, GdkEventButton *bevent, gpointer 
 	if (bevent->button == 3)
 		{
 		vdt->popup = vdtree_pop_menu(vdt, vdt->click_fd);
-		gtk_menu_popup(GTK_MENU(vdt->popup), NULL, NULL, NULL, NULL,
-			       bevent->button, bevent->time);
+		gtk_menu_popup_at_pointer(GTK_MENU(vdt->popup), NULL);
 		}
 
 	return (bevent->button != 1);
@@ -1600,10 +1590,7 @@ static GdkColor *vdtree_color_shifted(GtkWidget *widget)
 
 	if (done != widget)
 		{
-		GtkStyle *style;
-
-		style = gtk_widget_get_style(widget);
-		memcpy(&color, &style->base[GTK_STATE_NORMAL], sizeof(color));
+		gq_widget_theme_color(widget, "theme_base_color", &color);
 		shift_color(&color, -1, 0);
 		done = widget;
 		}

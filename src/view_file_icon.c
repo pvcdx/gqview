@@ -10,6 +10,7 @@
  */
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "view_file_icon.h"
 
 #include "cellrenderericon.h"
@@ -33,6 +34,7 @@
 
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 /* between these, the icon width is increased by thumb_max_width / 2 */
 #define THUMB_MIN_ICON_WIDTH 128
@@ -364,7 +366,7 @@ static void vficon_toggle_filenames(ViewFileIcon *vfi)
 	vfi->show_text = !vfi->show_text;
 	show_icon_names = vfi->show_text;
 
-	vficon_populate_at_new_size(vfi, vfi->listview->allocation.width, vfi->listview->allocation.height, TRUE);
+	vficon_populate_at_new_size(vfi, gq_widget_allocation(vfi->listview).width, gq_widget_allocation(vfi->listview).height, TRUE);
 }
 
 static gint vficon_get_icon_width(ViewFileIcon *vfi)
@@ -479,7 +481,7 @@ static void tip_show(ViewFileIcon *vfi)
 
 	if (vfi->tip_window) return;
 
-	gdk_window_get_pointer(gtk_tree_view_get_bin_window(GTK_TREE_VIEW(vfi->listview)), &x, &y, NULL);
+	gq_window_get_pointer(gtk_tree_view_get_bin_window(GTK_TREE_VIEW(vfi->listview)), &x, &y, NULL);
 
 	vfi->tip_fd = vficon_find_data_by_coord(vfi, x, y, NULL);
 	if (!vfi->tip_fd) return;
@@ -494,9 +496,9 @@ static void tip_show(ViewFileIcon *vfi)
 	gtk_container_add(GTK_CONTAINER(vfi->tip_window), label);
 	gtk_widget_show(label);
 
-	gdk_window_get_pointer(NULL, &x, &y, NULL);
+	gq_window_get_pointer(NULL, &x, &y, NULL);
 
-	if (!GTK_WIDGET_REALIZED(vfi->tip_window)) gtk_widget_realize(vfi->tip_window);
+	if (!gtk_widget_get_realized(vfi->tip_window)) gtk_widget_realize(vfi->tip_window);
 	gtk_window_move(GTK_WINDOW(vfi->tip_window), x + 16, y + 16);
 	gtk_widget_show(vfi->tip_window);
 }
@@ -516,8 +518,8 @@ static gint tip_schedule_cb(gpointer data)
 
 	window = gtk_widget_get_toplevel(vfi->listview);
 
-	if (GTK_WIDGET_SENSITIVE(window) &&
-	    GTK_WINDOW(window)->has_focus)
+	if (gtk_widget_get_sensitive(window) &&
+	    gtk_window_has_toplevel_focus(GTK_WINDOW(window)))
 		{
 		tip_show(vfi);
 		}
@@ -556,7 +558,7 @@ static void tip_update(ViewFileIcon *vfi, FileData *fd)
 		{
 		gint x, y;
 
-		gdk_window_get_pointer(NULL, &x, &y, NULL);
+		gq_window_get_pointer(NULL, &x, &y, NULL);
 		gtk_window_move(GTK_WINDOW(vfi->tip_window), x + 16, y + 16);
 
 		if (fd != vfi->tip_fd)
@@ -616,7 +618,7 @@ static void vficon_dnd_get(GtkWidget *widget, GdkDragContext *context,
 
 	if (debug) printf("%s", uri_text);
 
-	gtk_selection_data_set(selection_data, selection_data->target,
+	gtk_selection_data_set(selection_data, gtk_selection_data_get_target(selection_data),
 			       8, (guchar *)uri_text, total);
 	g_free(uri_text);
 }
@@ -646,7 +648,7 @@ static void vficon_dnd_end(GtkWidget *widget, GdkDragContext *context, gpointer 
 
 	vficon_selection_remove(vfi, vfi->click_fd, SELECTION_PRELIGHT, NULL);
 
-	if (context->action == GDK_ACTION_MOVE)
+	if (gdk_drag_context_get_selected_action(context) == GDK_ACTION_MOVE)
 		{
 		vficon_refresh(vfi);
 		}
@@ -1129,8 +1131,8 @@ static gint page_height(ViewFileIcon *vfi)
 	gint row_height;
 	gint ret;
 
-	adj = gtk_tree_view_get_vadjustment(GTK_TREE_VIEW(vfi->listview));
-	page_size = (gint)adj->page_increment;
+	adj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(GTK_TREE_VIEW(vfi->listview)));
+	page_size = (gint)gtk_adjustment_get_page_increment(adj);
 
 	row_height = thumb_max_height + THUMB_BORDER_PADDING * 2;
 	if (vfi->show_text) row_height += thumb_max_height / 3;
@@ -1146,24 +1148,6 @@ static gint page_height(ViewFileIcon *vfi)
  * keyboard
  *-------------------------------------------------------------------
  */
-
-static void vfi_menu_position_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	ViewFileIcon *vfi = data;
-	GtkTreeModel *store;
-	GtkTreeIter iter;
-	gint column;
-	GtkTreePath *tpath;
-	gint cw, ch;
-
-	if (!vficon_find_iter(vfi, vfi->click_fd, &iter, &column)) return;
-	store = gtk_tree_view_get_model(GTK_TREE_VIEW(vfi->listview));
-	tpath = gtk_tree_model_get_path(store, &iter);
-	tree_view_get_cell_clamped(GTK_TREE_VIEW(vfi->listview), tpath, column, FALSE, x, y, &cw, &ch);
-	gtk_tree_path_free(tpath);
-	*y += ch;
-	popup_menu_position_clamp(menu, x, y, 0);
-}
 
 static gint vficon_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer data)
 {
@@ -1238,7 +1222,18 @@ static gint vficon_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer 
 			tip_unschedule(vfi);
 
 			vfi->popup = vficon_pop_menu(vfi, (fd != NULL));
-			gtk_menu_popup(GTK_MENU(vfi->popup), NULL, NULL, vfi_menu_position_cb, vfi, 0, GDK_CURRENT_TIME);
+			{
+			GtkTreeIter iter;
+			GtkTreePath *tpath = NULL;
+			gint column = 0;
+
+			if (fd && vficon_find_iter(vfi, fd, &iter, &column))
+				{
+				tpath = gtk_tree_model_get_path(gtk_tree_view_get_model(GTK_TREE_VIEW(vfi->listview)), &iter);
+				}
+			popup_menu_at_cell(vfi->popup, GTK_TREE_VIEW(vfi->listview), tpath, column);
+			if (tpath) gtk_tree_path_free(tpath);
+			}
 			break;
 		default:
 			stop_signal = FALSE;
@@ -1286,7 +1281,7 @@ static gint vficon_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer 
 	if (stop_signal)
 		{
 #if 0
-		g_signal_stop_emission_by_name(GTK_OBJECT(widget), "key_press_event");
+		g_signal_stop_emission_by_name(G_OBJECT(widget), "key_press_event");
 #endif
 		tip_unschedule(vfi);
 		}
@@ -1327,7 +1322,7 @@ static gint vficon_press_cb(GtkWidget *widget, GdkEventButton *bevent, gpointer 
 	switch (bevent->button)
 		{
 		case 1:
-			if (!GTK_WIDGET_HAS_FOCUS(vfi->listview))
+			if (!gtk_widget_has_focus(vfi->listview))
 				{
 				gtk_widget_grab_focus(vfi->listview);
 				}
@@ -1342,7 +1337,7 @@ static gint vficon_press_cb(GtkWidget *widget, GdkEventButton *bevent, gpointer 
 			break;
 		case 3:
 			vfi->popup = vficon_pop_menu(vfi, (fd != NULL));
-			gtk_menu_popup(GTK_MENU(vfi->popup), NULL, NULL, NULL, NULL, bevent->button, bevent->time);
+			gtk_menu_popup_at_pointer(GTK_MENU(vfi->popup), NULL);
 			break;
 		default:
 			break;
@@ -1441,6 +1436,11 @@ static gboolean vficon_destroy_node_cb(GtkTreeModel *store, GtkTreePath *tpath, 
 	GList *list;
 
 	gtk_tree_model_get(store, iter, FILE_COLUMN_POINTER, &list, -1);
+
+	/* GTK (accessibility support) asks for the contents of the remaining rows
+	 * while the store is being cleared, so do not leave a freed list behind
+	 */
+	gtk_list_store_set(GTK_LIST_STORE(store), iter, FILE_COLUMN_POINTER, NULL, -1);
 	g_list_free(list);
 
 	return FALSE;
@@ -1501,7 +1501,7 @@ static void vficon_populate(ViewFileIcon *vfi, gint resize, gint keep_position)
 
 	store = gtk_tree_view_get_model(GTK_TREE_VIEW(vfi->listview));
 
-	if (keep_position && GTK_WIDGET_REALIZED(vfi->listview) &&
+	if (keep_position && gtk_widget_get_realized(vfi->listview) &&
 	    gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(vfi->listview), 0, 0, &tpath, NULL, NULL, NULL))
 		{
 		GtkTreeIter iter;
@@ -1533,7 +1533,7 @@ static void vficon_populate(ViewFileIcon *vfi, gint resize, gint keep_position)
 			gtk_tree_view_column_set_visible(column, (i < vfi->columns));
 			gtk_tree_view_column_set_fixed_width(column, thumb_width + (THUMB_BORDER_PADDING * 6));
 
-			list = gtk_tree_view_column_get_cell_renderers(column);
+			list = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(column));
 			cell = (list) ? list->data : NULL;
 			g_list_free(list);
 
@@ -1544,7 +1544,7 @@ static void vficon_populate(ViewFileIcon *vfi, gint resize, gint keep_position)
 							     "show_text", vfi->show_text, NULL);
 				}
 			}
-		if (GTK_WIDGET_REALIZED(vfi->listview)) gtk_tree_view_columns_autosize(GTK_TREE_VIEW(vfi->listview));
+		if (gtk_widget_get_realized(vfi->listview)) gtk_tree_view_columns_autosize(GTK_TREE_VIEW(vfi->listview));
 		}
 
 	row = -1;
@@ -1805,7 +1805,7 @@ static gint vficon_thumb_next(ViewFileIcon *vfi)
 	GtkTreePath *tpath;
 	FileData *fd = NULL;
 
-	if (!GTK_WIDGET_REALIZED(vfi->listview))
+	if (!gtk_widget_get_realized(vfi->listview))
 		{
 		vficon_thumb_status(vfi, 0.0, NULL);
 		return FALSE;
@@ -2078,7 +2078,6 @@ static void vficon_cell_data_cb(GtkTreeViewColumn *tree_column, GtkCellRenderer 
 {
 	ColumnData *cd = data;
 	ViewFileIcon *vfi;
-	GtkStyle *style;
 	GList *list;
 	FileData *fd;
 	GdkColor color_fg;
@@ -2089,16 +2088,15 @@ static void vficon_cell_data_cb(GtkTreeViewColumn *tree_column, GtkCellRenderer 
 	gtk_tree_model_get(tree_model, iter, FILE_COLUMN_POINTER, &list, -1);
 	fd = g_list_nth_data(list, cd->number);
 
-	style = gtk_widget_get_style(vfi->listview);
 	if (fd && ICON_DATA(fd)->selected & SELECTION_SELECTED)
 		{
-		memcpy(&color_fg, &style->text[GTK_STATE_SELECTED], sizeof(color_fg));
-		memcpy(&color_bg, &style->base[GTK_STATE_SELECTED], sizeof(color_bg));
+		gq_widget_theme_color(vfi->listview, "theme_selected_fg_color", &color_fg);
+		gq_widget_theme_color(vfi->listview, "theme_selected_bg_color", &color_bg);
 		}
 	else
 		{
-		memcpy(&color_fg, &style->text[GTK_STATE_NORMAL], sizeof(color_fg));
-		memcpy(&color_bg, &style->base[GTK_STATE_NORMAL], sizeof(color_bg));
+		gq_widget_theme_color(vfi->listview, "theme_text_color", &color_fg);
+		gq_widget_theme_color(vfi->listview, "theme_base_color", &color_bg);
 		}
 
 	if (fd && ICON_DATA(fd)->selected & SELECTION_PRELIGHT)
@@ -2113,11 +2111,16 @@ static void vficon_cell_data_cb(GtkTreeViewColumn *tree_column, GtkCellRenderer 
                 {
 		if (fd)
 			{
+			GdkRGBA rgba_fg, rgba_bg;
+
+			gq_color_to_rgba(&color_fg, &rgba_fg);
+			gq_color_to_rgba(&color_bg, &rgba_bg);
+
 			g_object_set(cell,	"pixbuf", fd->pixbuf,
 						"text", fd->name,
-						"cell-background-gdk", &color_bg,
+						"cell-background-rgba", &rgba_bg,
 						"cell-background-set", TRUE,
-						"foreground-gdk", &color_fg,
+						"foreground-rgba", &rgba_fg,
 						"foreground-set", TRUE,
 						"has-focus", (vfi->focus_fd == fd), NULL);
 			}

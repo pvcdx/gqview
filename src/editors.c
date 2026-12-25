@@ -78,7 +78,7 @@ void editor_reset_defaults(void)
 	for (i = 0; i < GQVIEW_EDITOR_SLOTS; i++)
 		{
 		g_free(editor_name[i]);
-		editor_name[i] = g_strdup(_(editor_slot_defaults[i * 2]));
+		editor_name[i] = (editor_slot_defaults[i * 2]) ? g_strdup(_(editor_slot_defaults[i * 2])) : NULL;
 		g_free(editor_command[i]);
 		editor_command[i] = g_strdup(editor_slot_defaults[i * 2 + 1]);
 		}
@@ -154,7 +154,7 @@ static EditorVerboseData *editor_verbose_window(const gchar *template, const gch
 	gtk_container_add(GTK_CONTAINER(scrolled), vd->text);
 	gtk_widget_show(vd->text);
 
-	hbox = gtk_hbox_new(FALSE, 0);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_box_pack_start(GTK_BOX(vd->gd->vbox), hbox, FALSE, FALSE, 0);
 	gtk_widget_show(hbox);
 
@@ -274,7 +274,10 @@ static int command_pipe(char *command)
 		execvp(args[0], args);
 
 		msg = g_strdup_printf("Unable to exec command:\n%s\n\n%s\n", command, strerror(errno));
-		write(1, msg, strlen(msg));
+		if (write(1, msg, strlen(msg)) < 0)
+			{
+			/* nothing useful to do; the child exits next */
+			}
 
 		_exit(1);
 		}
@@ -395,7 +398,10 @@ static gint editor_command_one(const gchar *template, const gchar *path, EditorV
 		ret = system(result->str);
 		}
 
-	if (path_change) chdir(current_path);
+	if (path_change && chdir(current_path) != 0)
+		{
+		/* best-effort restore of the working directory */
+		}
 
 	g_string_free(result, TRUE);
 	g_free(pathl);
@@ -587,7 +593,10 @@ static void editor_command_run(const gchar *template, const gchar *text, GList *
 			}
 		else
 			{
-			system(result->str);
+			if (system(result->str) == -1)
+				{
+				/* ignore failure to launch the command */
+				}
 			}
 
 		g_free(front);

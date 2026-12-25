@@ -25,8 +25,10 @@
 #include <sys/stat.h>
 
 #include <gtk/gtk.h>
+#include "gtk3compat.h"
 
 #include <gdk/gdkkeysyms.h> /* for key values */
+#include <gdk/gdkkeysyms-compat.h>
 
 #include "ui_pathsel.h"
 
@@ -351,7 +353,7 @@ static void dest_dnd_set_data(GtkWidget *view,
 
 	if (!uri_text) return;
 
-	gtk_selection_data_set(selection_data, selection_data->target,
+	gtk_selection_data_set(selection_data, gtk_selection_data_get_target(selection_data),
 			       8, (guchar *)uri_text, length);
 	g_free(uri_text);
 }
@@ -585,20 +587,6 @@ static void dest_popup_file_bookmark_cb(GtkWidget *widget, gpointer data)
 	dest_view_bookmark(dd, GTK_TREE_VIEW(dd->f_view));
 }
 
-static void dest_popup_position_cb(GtkMenu *menu, gint *x, gint *y,
-				   gboolean *push_in, gpointer data)
-{
-	Dest_Data *dd = data;
-	GtkTreeView *view;
-	gint cw, ch;
-
-	view = g_object_get_data(G_OBJECT(menu), "active_view");
-
-	tree_view_get_cell_clamped(view, dd->right_click_path, 0, TRUE, x, y, &cw, &ch);
-	*y += ch;
-	popup_menu_position_clamp(menu, x, y, 0);
-}
-
 static gint dest_popup_menu(Dest_Data *dd, GtkTreeView *view,
 			    gint button, guint32 time, gint local)
 {
@@ -640,13 +628,11 @@ static gint dest_popup_menu(Dest_Data *dd, GtkTreeView *view,
 
 	if (local)
 		{
-		g_object_set_data(G_OBJECT(menu), "active_view", view);
-		gtk_menu_popup(GTK_MENU(menu), NULL, NULL,
-			       dest_popup_position_cb, dd, button, time);
+		popup_menu_at_cell(menu, view, dd->right_click_path, 0);
 		}
 	else
 		{
-		gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, button, time);
+		gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 		}
 
 	return TRUE;
@@ -889,7 +875,7 @@ static void dest_filter_list_sync(Dest_Data *dd)
 
 	if (!dd->filter_list || !dd->filter_combo) return;
 
-	entry = GTK_BIN(dd->filter_combo)->child;
+	entry = gtk_bin_get_child(GTK_BIN(dd->filter_combo));
 	old_text = g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
 
 	store = GTK_LIST_STORE(gtk_combo_box_get_model(GTK_COMBO_BOX(dd->filter_combo)));
@@ -956,7 +942,7 @@ static void dest_filter_add(Dest_Data *dd, const gchar *filter, const gchar *des
 		}
 	dd->filter_text_list = uig_list_insert_link(dd->filter_text_list, g_list_last(dd->filter_text_list), buf);
 
-	if (set) gtk_entry_set_text(GTK_ENTRY(GTK_BIN(dd->filter_combo)->child), filter);
+	if (set) gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(dd->filter_combo))), filter);
 	dest_filter_list_sync(dd);
 }
 
@@ -978,7 +964,7 @@ static void dest_filter_changed_cb(GtkEditable *editable, gpointer data)
 	const gchar *buf;
 	gchar *path;
 
-	entry = GTK_BIN(dd->filter_combo)->child;
+	entry = gtk_bin_get_child(GTK_BIN(dd->filter_combo));
 	buf = gtk_entry_get_text(GTK_ENTRY(entry));
 
 	g_free(dd->filter);
@@ -1029,9 +1015,9 @@ GtkWidget *path_selection_new_with_files(GtkWidget *entry, const gchar *path,
 	dd->select_data = NULL;
 	dd->gd = NULL;
 
-	table = gtk_table_new(4, (filter != NULL) ? 3 : 1, FALSE);
-	gtk_table_set_col_spacings(GTK_TABLE(table), PREF_PAD_GAP);
-	gtk_table_set_row_spacing(GTK_TABLE(table), 0, PREF_PAD_GAP);
+	table = gq_table_new(4, (filter != NULL) ? 3 : 1, FALSE);
+	gq_table_set_col_spacings(table, PREF_PAD_GAP);
+	gq_table_set_row_spacings(table, PREF_PAD_GAP);
 	gtk_widget_show(table);
 
 	dd->entry = entry;
@@ -1050,11 +1036,11 @@ GtkWidget *path_selection_new_with_files(GtkWidget *entry, const gchar *path,
 	gtk_box_pack_end(GTK_BOX(hbox2), dd->hidden_button, FALSE, FALSE, 0);
 	gtk_widget_show(dd->hidden_button);
 
-	hbox2 = gtk_hbox_new(FALSE, PREF_PAD_GAP);
+	hbox2 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_GAP);
 	if (filter)
 		{
-		paned = gtk_hpaned_new();
-		gtk_table_attach(GTK_TABLE(table), paned, 0, 3, 1, 2,
+		paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
+		gq_table_attach(table, paned, 0, 3, 1, 2,
 				 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 		gtk_widget_show(paned);
 		gtk_paned_add1(GTK_PANED(paned), hbox2);
@@ -1062,7 +1048,7 @@ GtkWidget *path_selection_new_with_files(GtkWidget *entry, const gchar *path,
 	else
 		{
 		paned = NULL;
-		gtk_table_attach(GTK_TABLE(table), hbox2, 0, 1, 1, 2,
+		gq_table_attach(table, hbox2, 0, 1, 1, 2,
 				 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 		}
 	gtk_widget_show(hbox2);
@@ -1132,8 +1118,8 @@ GtkWidget *path_selection_new_with_files(GtkWidget *entry, const gchar *path,
 
 		store = gtk_list_store_new(2, G_TYPE_STRING, G_TYPE_STRING);
 
-		dd->filter_combo = gtk_combo_box_entry_new_with_model(GTK_TREE_MODEL(store),
-								      FILTER_COLUMN_FILTER);
+		dd->filter_combo = gtk_combo_box_new_with_model_and_entry(GTK_TREE_MODEL(store));
+		gtk_combo_box_set_entry_text_column(GTK_COMBO_BOX(dd->filter_combo), FILTER_COLUMN_FILTER);
 		g_object_unref(store);
 		gtk_cell_layout_clear(GTK_CELL_LAYOUT(dd->filter_combo));
 		renderer = gtk_cell_renderer_text_new();
@@ -1156,7 +1142,7 @@ GtkWidget *path_selection_new_with_files(GtkWidget *entry, const gchar *path,
 			}
 		else
 			{
-			gtk_table_attach(GTK_TABLE(table), scrolled, 2, 3, 1, 2,
+			gq_table_attach(table, scrolled, 2, 3, 1, 2,
 				 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 			}
 		gtk_widget_show(scrolled);
@@ -1196,7 +1182,7 @@ GtkWidget *path_selection_new_with_files(GtkWidget *entry, const gchar *path,
 		dest_filter_clear(dd);
 		dest_filter_add(dd, filter, filter_desc, TRUE);
 
-		dd->filter = g_strdup(gtk_entry_get_text(GTK_ENTRY(GTK_BIN(dd->filter_combo)->child)));
+		dd->filter = g_strdup(gtk_entry_get_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(dd->filter_combo)))));
 		}
 
 	if (path && path[0] == '/' && isdir(path))
@@ -1223,7 +1209,7 @@ GtkWidget *path_selection_new_with_files(GtkWidget *entry, const gchar *path,
 
 	if (dd->filter_combo)
 		{
-		g_signal_connect(G_OBJECT(GTK_BIN(dd->filter_combo)->child), "changed",
+		g_signal_connect(G_OBJECT(gtk_bin_get_child(GTK_BIN(dd->filter_combo))), "changed",
 				 G_CALLBACK(dest_filter_changed_cb), dd);
 		}
 	g_signal_connect(G_OBJECT(dd->entry), "changed",

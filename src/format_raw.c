@@ -91,7 +91,7 @@ static guint tiff_table(unsigned char *data, const guint len, guint offset, Exif
 
 	/* subtractions avoid wrapping on an out of range offset read from the file */
 	if (offset > len || len - offset < 2) return 0;
-	if (type < 0 || type > EXIF_FORMAT_COUNT) return 0;
+	if (type < 0 || type >= EXIF_FORMAT_COUNT) return 0;
 
 	count = exif_byte_get_int16(data + offset, bo);
 	offset += 2;
@@ -111,6 +111,7 @@ static guint tiff_table(unsigned char *data, const guint len, guint offset, Exif
 			guint chunk_length;
 
 			chunk_count = exif_byte_get_int32(data + segment + 4, bo);
+			if (chunk_count > len / ExifFormatList[type].size) return 0;
 			chunk_length = ExifFormatList[type].size * chunk_count;
 
 			if (chunk_length > 4)
@@ -122,7 +123,7 @@ static guint tiff_table(unsigned char *data, const guint len, guint offset, Exif
 				chunk_offset = segment + 8;
 				}
 
-			if (chunk_offset + chunk_length <= len)
+			if (exif_range_ok(len, chunk_offset, chunk_length))
 				{
 				*result_offset = chunk_offset;
 				*result_count = chunk_count;
@@ -258,7 +259,7 @@ static gint format_raw_parse(FormatRawEntry *entry,
 	found = entry->func_parse(data, len, &io, &eo);
 
 	if (!found ||
-	    io >= len - 4 ||
+	    len < 4 || io >= len - 4 ||
 	    eo >= len)
 		{
 		return FALSE;
@@ -404,7 +405,7 @@ static FormatExifEntry *format_exif_makernote_find(ExifData *exif, unsigned char
 		switch (format_exif_list[n].header_type)
 			{
 			case FORMAT_EXIF_MATCH_MAKERNOTE:
-				if (format_exif_list[n].header_length + offset < size &&
+				if (exif_range_ok(size, offset, format_exif_list[n].header_length) &&
 				    memcmp(tiff + offset, format_exif_list[n].header_pattern,
 							  format_exif_list[n].header_length) == 0)
 					{
@@ -468,7 +469,7 @@ static void format_debug_tiff_entry(unsigned char *data, const guint len, guint 
 	if (seg_len > 4)
 		{
 		segment = exif_byte_get_int32(data + offset + EXIF_TIFD_OFFSET_DATA, bo);
-		if (segment + seg_len > len) return;
+		if (!exif_range_ok(len, segment, seg_len)) return;
 		}
 	else
 		{
@@ -518,11 +519,11 @@ static guint format_debug_tiff_table(unsigned char *data, const guint len, guint
 
 	if (level > EXIF_TIFF_MAX_LEVELS) return 0;
 
-	if (len < offset + 2) return FALSE;
+	if (!exif_range_ok(len, offset, 2)) return 0;
 
 	count = exif_byte_get_int16(data + offset, bo);
 	offset += 2;
-	if (len < offset + count * EXIF_TIFD_SIZE + 4) return 0;
+	if (!exif_range_ok(len, offset, count * EXIF_TIFD_SIZE + 4)) return 0;
 
 	printf("%*s== tiff table #%d has %d entries ==\n", level, "", level, count);
 

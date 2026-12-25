@@ -108,6 +108,38 @@ static PixbufInline inline_pixbuf_data[] = {
 	{ NULL, NULL }
 };
 
+/* Decode a GdkPixdata-serialised inline icon (as produced by gdk-pixbuf-csource)
+ * without the deprecated gdk_pixbuf_new_from_inline(). All of GQview's inline
+ * icons use RAW RGB/RGBA encoding, and the byte arrays are static (live forever),
+ * so the pixbuf can reference the pixel data directly. */
+GdkPixbuf *pixbuf_new_from_pixdata(const guint8 *data)
+{
+	guint32 magic, type, rowstride, width, height;
+	gboolean has_alpha;
+
+#define PU_RD32(q) (((guint32)(q)[0] << 24) | ((guint32)(q)[1] << 16) | \
+		    ((guint32)(q)[2] << 8)  |  (guint32)(q)[3])
+
+	if (!data) return NULL;
+
+	magic = PU_RD32(data + 0);
+	if (magic != 0x47646b50) return NULL;		/* "GdkP" */
+
+	type      = PU_RD32(data + 8);
+	rowstride = PU_RD32(data + 12);
+	width     = PU_RD32(data + 16);
+	height    = PU_RD32(data + 20);
+
+	/* only RAW encoding (0x01 in the encoding nibble) is handled */
+	if ((type & 0x0f000000) != 0x01000000) return NULL;
+	has_alpha = ((type & 0xff) == 0x02);
+
+#undef PU_RD32
+
+	return gdk_pixbuf_new_from_data(data + 24, GDK_COLORSPACE_RGB, has_alpha, 8,
+					width, height, rowstride, NULL, NULL);
+}
+
 GdkPixbuf *pixbuf_inline(const gchar *key)
 {
 	gint i;
@@ -119,7 +151,7 @@ GdkPixbuf *pixbuf_inline(const gchar *key)
 		{
 		if (strcmp(inline_pixbuf_data[i].key, key) == 0)
 			{
-			return gdk_pixbuf_new_from_inline(-1, inline_pixbuf_data[i].data, FALSE, NULL);
+			return pixbuf_new_from_pixdata(inline_pixbuf_data[i].data);
 			}
 		i++;
 		}
@@ -281,7 +313,7 @@ GdkPixbuf *pixbuf_copy_rotate_90(GdkPixbuf *src, gint counter_clockwise)
 			}
 		}
 
-	gdk_pixbuf_unref(buffer);
+	g_object_unref(buffer);
 
 #if 0
 	/* this is the simple version of rotation (roughly 2-4x slower) */
@@ -606,32 +638,30 @@ void pixbuf_draw_layout(GdkPixbuf *pixbuf, PangoLayout *layout, GtkWidget *widge
 			gint x, gint y,
 			guint8 r, guint8 g, guint8 b, guint8 a)
 {
-	GdkPixmap *pixmap;
 	GdkPixbuf *buffer;
 	gint w, h;
-	GdkGC *gc;
 	gint sx, sy;
 	gint dw, dh;
+	cairo_surface_t *surface;
+	cairo_t *cr;
 
-	if (!widget || !widget->window) return;
+	if (!widget || !gtk_widget_get_window(widget)) return;
 
 	pango_layout_get_pixel_size(layout, &w, &h);
 	if (w < 1 || h < 1) return;
 
-	pixmap = gdk_pixmap_new(widget->window, w, h, -1);
+	/* GTK3: render the layout (white on black) via Cairo, then snapshot to a pixbuf */
+	surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w, h);
+	cr = cairo_create(surface);
+	cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+	cairo_paint(cr);
+	cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+	cairo_move_to(cr, 0, 0);
+	pango_cairo_show_layout(cr, layout);
+	cairo_destroy(cr);
 
-	gc = gdk_gc_new(widget->window);
-	gdk_gc_copy(gc, widget->style->black_gc);
-	gdk_draw_rectangle(pixmap, gc, TRUE, 0, 0, w, h);
-	gdk_gc_copy(gc, widget->style->white_gc);
-	gdk_draw_layout(pixmap, gc, 0, 0, layout);
-	g_object_unref(gc);
-
-	buffer = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8, w, h);
-	gdk_pixbuf_get_from_drawable(buffer, pixmap,
-				     gdk_drawable_get_colormap(widget->window),
-				     0, 0, 0, 0, w, h);
-	g_object_unref(pixmap);
+	buffer = gdk_pixbuf_get_from_surface(surface, 0, 0, w, h);
+	cairo_surface_destroy(surface);
 
 	sx = 0;
 	sy = 0;

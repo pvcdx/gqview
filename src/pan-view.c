@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "pan-view.h"
 
 #include "pan-types.h"
@@ -31,6 +32,7 @@
 #include "ui_utildlg.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 #include <math.h>
 
@@ -733,9 +735,6 @@ static void pan_grid_build(PanWindow *pw, gint width, gint height, gint grid_siz
 	gint col, row;
 	gint cw, ch;
 	gint l;
-	gdouble total;
-	gdouble s;
-	gdouble aw, ah;
 	gint i, j;
 
 	pan_grid_clear(pw);
@@ -743,12 +742,6 @@ static void pan_grid_build(PanWindow *pw, gint width, gint height, gint grid_siz
 	l = g_list_length(pw->list);
 
 	if (l < 1) return;
-
-	total = (gdouble)width * (gdouble)height / (gdouble)l;
-	s = sqrt(total);
-
-	aw = (gdouble)width / s;
-	ah = (gdouble)height / s;
 
 	col = (gint)(sqrt((gdouble)l / grid_size) * width / height + 0.999);
 	col = CLAMP(col, 1, l / grid_size + 1);
@@ -1175,14 +1168,6 @@ static const gchar *pan_menu_click_path(PanWindow *pw)
 	return NULL;
 }
 
-static void pan_window_menu_pos_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	PanWindow *pw = data;
-
-	gdk_window_get_origin(pw->imd->pr->window, x, y);
-	popup_menu_position_clamp(menu, x, y, 0);
-}
-
 static gint pan_window_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpointer data)
 {
 	PanWindow *pw = data;
@@ -1198,9 +1183,9 @@ static gint pan_window_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpoin
 	pr = PIXBUF_RENDERER(pw->imd->pr);
 	path = pan_menu_click_path(pw);
 
-	focused = (pw->fs || GTK_WIDGET_HAS_FOCUS(GTK_WIDGET(pw->imd->widget)));
-	on_entry = (GTK_WIDGET_HAS_FOCUS(pw->path_entry) ||
-		    GTK_WIDGET_HAS_FOCUS(pw->search_entry));
+	focused = (pw->fs || gtk_widget_has_focus(GTK_WIDGET(pw->imd->widget)));
+	on_entry = (gtk_widget_has_focus(pw->path_entry) ||
+		    gtk_widget_has_focus(pw->search_entry));
 
 	if (focused)
 		{
@@ -1394,8 +1379,7 @@ static gint pan_window_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpoin
 				case GDK_Menu:
 				case GDK_F10:
 					menu = pan_popup_menu(pw);
-					gtk_menu_popup(GTK_MENU(menu), NULL, NULL,
-						       pan_window_menu_pos_cb, pw, 0, GDK_CURRENT_TIME);
+					popup_menu_at_widget(menu, pw->imd->pr, TRUE);
 					break;
 				case '/':
 					pan_search_toggle_visible(pw, TRUE);
@@ -1926,7 +1910,7 @@ static void pan_search_activate(PanWindow *pw)
 	gchar *text;
 
 #if 0
-	if (!GTK_WIDGET_VISIBLE(pw->search_box))
+	if (!gtk_widget_get_visible(pw->search_box))
 		{
 		gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(pw->search_button), TRUE);
 		}
@@ -1942,18 +1926,18 @@ static void pan_search_toggle_cb(GtkWidget *button, gpointer data)
 	PanWindow *pw = data;
 	gint visible;
 
-	visible = GTK_WIDGET_VISIBLE(pw->search_box);
+	visible = gtk_widget_get_visible(pw->search_box);
 	if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(button)) == visible) return;
 
 	if (visible)
 		{
 		gtk_widget_hide(pw->search_box);
-		gtk_arrow_set(GTK_ARROW(pw->search_button_arrow), GTK_ARROW_UP, GTK_SHADOW_NONE);
+		gq_arrow_set(pw->search_button_arrow, GTK_ARROW_UP);
 		}
 	else
 		{
 		gtk_widget_show(pw->search_box);
-		gtk_arrow_set(GTK_ARROW(pw->search_button_arrow), GTK_ARROW_DOWN, GTK_SHADOW_NONE);
+		gq_arrow_set(pw->search_button_arrow, GTK_ARROW_DOWN);
 		gtk_widget_grab_focus(pw->search_entry);
 		}
 }
@@ -1964,7 +1948,7 @@ static void pan_search_toggle_visible(PanWindow *pw, gint enable)
 
 	if (enable)
 		{
-		if (GTK_WIDGET_VISIBLE(pw->search_box))
+		if (gtk_widget_get_visible(pw->search_box))
 			{
 			gtk_widget_grab_focus(pw->search_entry);
 			}
@@ -1975,9 +1959,9 @@ static void pan_search_toggle_visible(PanWindow *pw, gint enable)
 		}
 	else
 		{
-		if (GTK_WIDGET_VISIBLE(pw->search_entry))
+		if (gtk_widget_get_visible(pw->search_entry))
 			{
-			if (GTK_WIDGET_HAS_FOCUS(pw->search_entry))
+			if (gtk_widget_has_focus(pw->search_entry))
 				{
 				gtk_widget_grab_focus(GTK_WIDGET(pw->imd->widget));
 				}
@@ -2033,7 +2017,7 @@ static void button_cb(PixbufRenderer *pr, GdkEventButton *event, gpointer data)
 		case 3:
 			pan_info_update(pw, pi);
 			menu = pan_popup_menu(pw);
-			gtk_menu_popup (GTK_MENU(menu), NULL, NULL, NULL, NULL, 3, event->time);
+			gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 			break;
 		default:
 			break;
@@ -2152,29 +2136,15 @@ static void pan_window_image_scroll_notify_cb(PixbufRenderer *pr, gpointer data)
 	pixbuf_renderer_get_image_size(pr, &width, &height);
 
 	adj = gtk_range_get_adjustment(GTK_RANGE(pw->scrollbar_h));
-	adj->page_size = (gdouble)rect.width;
-	adj->page_increment = adj->page_size / 2.0;
-	adj->step_increment = 48.0 / pr->scale;
-	adj->lower = 0.0;
-	adj->upper = MAX((gdouble)width, 1.0);
-	adj->value = (gdouble)rect.x;
-
 	pref_signal_block_data(pw->scrollbar_h, pw);
-	gtk_adjustment_changed(adj);
-	gtk_adjustment_value_changed(adj);
+	gtk_adjustment_configure(adj, (gdouble)rect.x, 0.0, MAX((gdouble)width, 1.0),
+				 48.0 / pr->scale, (gdouble)rect.width / 2.0, (gdouble)rect.width);
 	pref_signal_unblock_data(pw->scrollbar_h, pw);
 
 	adj = gtk_range_get_adjustment(GTK_RANGE(pw->scrollbar_v));
-	adj->page_size = (gdouble)rect.height;
-	adj->page_increment = adj->page_size / 2.0;
-	adj->step_increment = 48.0 / pr->scale;
-	adj->lower = 0.0;
-	adj->upper = MAX((gdouble)height, 1.0);
-	adj->value = (gdouble)rect.y;
-
 	pref_signal_block_data(pw->scrollbar_v, pw);
-	gtk_adjustment_changed(adj);
-	gtk_adjustment_value_changed(adj);
+	gtk_adjustment_configure(adj, (gdouble)rect.y, 0.0, MAX((gdouble)height, 1.0),
+				 48.0 / pr->scale, (gdouble)rect.height / 2.0, (gdouble)rect.height);
 	pref_signal_unblock_data(pw->scrollbar_v, pw);
 }
 
@@ -2352,12 +2322,11 @@ static void pan_window_new_real(const gchar *path)
 
 	gtk_window_set_resizable(GTK_WINDOW(pw->window), TRUE);
 	gtk_window_set_title (GTK_WINDOW(pw->window), _("Pan View - GQview"));
-        gtk_window_set_wmclass(GTK_WINDOW(pw->window), "view", "GQview");
         gtk_container_set_border_width(GTK_CONTAINER(pw->window), 0);
 
 	window_set_icon(pw->window, NULL, NULL);
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_add(GTK_CONTAINER(pw->window), vbox);
 	gtk_widget_show(vbox);
 
@@ -2367,17 +2336,18 @@ static void pan_window_new_real(const gchar *path)
 	pref_label_new(box, _("Location:"));
 	combo = tab_completion_new_with_history(&pw->path_entry, path, "pan_view_path", -1,
 						pan_window_entry_activate_cb, pw);
-	g_signal_connect(G_OBJECT(pw->path_entry->parent), "changed",
+	/* GTK3: connect to the GtkComboBox itself, not the entry's internal box parent */
+	g_signal_connect(G_OBJECT(tab_completion_get_combo(pw->path_entry)), "changed",
 			 G_CALLBACK(pan_window_entry_change_cb), pw);
 	gtk_box_pack_start(GTK_BOX(box), combo, TRUE, TRUE, 0);
 	gtk_widget_show(combo);
 
-	combo = gtk_combo_box_new_text();
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("Timeline"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("Calendar"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("Folders"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("Folders (flower)"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("Grid"));
+	combo = gtk_combo_box_text_new();
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("Timeline"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("Calendar"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("Folders"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("Folders (flower)"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("Grid"));
 
 	gtk_combo_box_set_active(GTK_COMBO_BOX(combo), pw->layout);
 	g_signal_connect(G_OBJECT(combo), "changed",
@@ -2385,17 +2355,17 @@ static void pan_window_new_real(const gchar *path)
 	gtk_box_pack_start(GTK_BOX(box), combo, FALSE, FALSE, 0);
 	gtk_widget_show(combo);
 
-	combo = gtk_combo_box_new_text();
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("Dots"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("No Images"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("Small Thumbnails"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("Normal Thumbnails"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("Large Thumbnails"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("1:10 (10%)"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("1:4 (25%)"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("1:3 (33%)"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("1:2 (50%)"));
-	gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _("1:1 (100%)"));
+	combo = gtk_combo_box_text_new();
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("Dots"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("No Images"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("Small Thumbnails"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("Normal Thumbnails"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("Large Thumbnails"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("1:10 (10%)"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("1:4 (25%)"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("1:3 (33%)"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("1:2 (50%)"));
+	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _("1:1 (100%)"));
 
 	gtk_combo_box_set_active(GTK_COMBO_BOX(combo), pw->size);
 	g_signal_connect(G_OBJECT(combo), "changed",
@@ -2404,8 +2374,8 @@ static void pan_window_new_real(const gchar *path)
 	gtk_widget_show(combo);
 
 	table = pref_table_new(vbox, 2, 2, FALSE, TRUE);
-	gtk_table_set_row_spacings(GTK_TABLE(table), 2);
-	gtk_table_set_col_spacings(GTK_TABLE(table), 2);
+	gq_table_set_row_spacings(table, 2);
+	gq_table_set_col_spacings(table, 2);
 
 	pw->imd = image_new(TRUE);
 	pw->imd_normal = pw->imd;
@@ -2415,7 +2385,7 @@ static void pan_window_new_real(const gchar *path)
 	g_signal_connect(G_OBJECT(pw->imd->pr), "scroll_notify",
 			 G_CALLBACK(pan_window_image_scroll_notify_cb), pw);
 
-	gtk_table_attach(GTK_TABLE(table), pw->imd->widget, 0, 1, 0, 1,
+	gq_table_attach(table, pw->imd->widget, 0, 1, 0, 1,
 			 GTK_FILL | GTK_EXPAND, GTK_FILL | GTK_EXPAND, 0, 0);
 	gtk_widget_show(GTK_WIDGET(pw->imd->widget));
 
@@ -2423,29 +2393,29 @@ static void pan_window_new_real(const gchar *path)
 
 	pan_image_set_buttons(pw, pw->imd);
 
-	pw->scrollbar_h = gtk_hscrollbar_new(NULL);
+	pw->scrollbar_h = gtk_scrollbar_new(GTK_ORIENTATION_HORIZONTAL, NULL);
 	g_signal_connect(G_OBJECT(pw->scrollbar_h), "value_changed",
 			 G_CALLBACK(pan_window_scrollbar_h_value_cb), pw);
-	gtk_table_attach(GTK_TABLE(table), pw->scrollbar_h, 0, 1, 1, 2,
+	gq_table_attach(table, pw->scrollbar_h, 0, 1, 1, 2,
 			 GTK_FILL | GTK_EXPAND, 0, 0, 0);
 	gtk_widget_show(pw->scrollbar_h);
 
-	pw->scrollbar_v = gtk_vscrollbar_new(NULL);
+	pw->scrollbar_v = gtk_scrollbar_new(GTK_ORIENTATION_VERTICAL, NULL);
 	g_signal_connect(G_OBJECT(pw->scrollbar_v), "value_changed",
 			 G_CALLBACK(pan_window_scrollbar_v_value_cb), pw);
-	gtk_table_attach(GTK_TABLE(table), pw->scrollbar_v, 1, 2, 0, 1,
+	gq_table_attach(table, pw->scrollbar_v, 1, 2, 0, 1,
 			 0, GTK_FILL | GTK_EXPAND, 0, 0);
 	gtk_widget_show(pw->scrollbar_v);
 
 	/* find bar */
 
-	pw->search_box = gtk_hbox_new(FALSE, PREF_PAD_SPACE);
+	pw->search_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 	gtk_box_pack_start(GTK_BOX(vbox), pw->search_box, FALSE, FALSE, 2);
 
 	pref_spacer(pw->search_box, 0);
 	pref_label_new(pw->search_box, _("Find:"));
 
-	hbox = gtk_hbox_new(TRUE, PREF_PAD_SPACE);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE); gtk_box_set_homogeneous(GTK_BOX(hbox), TRUE);
 	gtk_box_pack_start(GTK_BOX(pw->search_box), hbox, TRUE, TRUE, 0);
 	gtk_widget_show(hbox);
 
@@ -2468,7 +2438,7 @@ static void pan_window_new_real(const gchar *path)
 	gtk_box_pack_start(GTK_BOX(box), frame, TRUE, TRUE, 0);
 	gtk_widget_show(frame);
 
-	hbox = gtk_hbox_new(FALSE, PREF_PAD_SPACE);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 	gtk_container_add(GTK_CONTAINER(frame), hbox);
 	gtk_widget_show(hbox);
 
@@ -2492,11 +2462,11 @@ static void pan_window_new_real(const gchar *path)
 
 	pw->search_button = gtk_toggle_button_new();
 	gtk_button_set_relief(GTK_BUTTON(pw->search_button), GTK_RELIEF_NONE);
-	gtk_button_set_focus_on_click(GTK_BUTTON(pw->search_button), FALSE);
-	hbox = gtk_hbox_new(FALSE, PREF_PAD_GAP);
+	gtk_widget_set_focus_on_click(GTK_WIDGET(pw->search_button), FALSE);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_GAP);
 	gtk_container_add(GTK_CONTAINER(pw->search_button), hbox);
 	gtk_widget_show(hbox);
-	pw->search_button_arrow = gtk_arrow_new(GTK_ARROW_UP, GTK_SHADOW_NONE);
+	pw->search_button_arrow = gq_arrow_new(GTK_ARROW_UP);
 	gtk_box_pack_start(GTK_BOX(hbox), pw->search_button_arrow, FALSE, FALSE, 0);
 	gtk_widget_show(pw->search_button_arrow);
 	pref_label_new(hbox, _("Find"));
@@ -2874,7 +2844,7 @@ static void pan_window_get_dnd_data(GtkWidget *widget, GdkDragContext *context,
 		{
 		GList *list;
 
-		list = uri_list_from_text((gchar *)selection_data->data, TRUE);
+		list = uri_list_from_text((gchar *)gtk_selection_data_get_data(selection_data), TRUE);
 		if (list && isdir((gchar *)list->data))
 			{
 			gchar *path = list->data;
@@ -2916,14 +2886,14 @@ static void pan_window_set_dnd_data(GtkWidget *widget, GdkDragContext *context,
 		g_list_free(list);
 		if (text)
 			{
-			gtk_selection_data_set (selection_data, selection_data->target,
+			gtk_selection_data_set (selection_data, gtk_selection_data_get_target(selection_data),
 						8, (guchar *)text, len);
 			g_free(text);
 			}
 		}
 	else
 		{
-		gtk_selection_data_set (selection_data, selection_data->target,
+		gtk_selection_data_set (selection_data, gtk_selection_data_get_target(selection_data),
 					8, NULL, 0);
 		}
 }

@@ -28,6 +28,7 @@
 #include "ui_tree_edit.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 enum {
@@ -138,7 +139,7 @@ static void vflist_dnd_get(GtkWidget *widget, GdkDragContext *context,
 
 	if (debug) printf("%s", uri_text);
 
-	gtk_selection_data_set(selection_data, selection_data->target,
+	gtk_selection_data_set(selection_data, gtk_selection_data_get_target(selection_data),
 			       8, (guchar *)uri_text, total);
 	g_free(uri_text);
 }
@@ -169,7 +170,7 @@ static void vflist_dnd_end(GtkWidget *widget, GdkDragContext *context, gpointer 
 
 	vflist_color_set(vfl, vfl->click_fd, FALSE);
 
-	if (context->action == GDK_ACTION_MOVE)
+	if (gdk_drag_context_get_selected_action(context) == GDK_ACTION_MOVE)
 		{
 		vflist_refresh(vfl);
 		}
@@ -474,23 +475,6 @@ static gint vflist_row_rename_cb(TreeEditData *td, const gchar *old, const gchar
 	return FALSE;
 }
 
-static void vflist_menu_position_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	ViewFileList *vfl = data;
-	GtkTreeModel *store;
-	GtkTreeIter iter;
-	GtkTreePath *tpath;
-	gint cw, ch;
-
-	if (vflist_find_row(vfl, vfl->click_fd, &iter) < 0) return;
-	store = gtk_tree_view_get_model(GTK_TREE_VIEW(vfl->listview));
-	tpath = gtk_tree_model_get_path(store, &iter);
-	tree_view_get_cell_clamped(GTK_TREE_VIEW(vfl->listview), tpath, FILE_COLUMN_NAME - 1, TRUE, x, y, &cw, &ch);
-	gtk_tree_path_free(tpath);
-	*y += ch;
-	popup_menu_position_clamp(menu, x, y, 0);
-}
-
 static gint vflist_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer data)
 {
 	ViewFileList *vfl = data;
@@ -515,7 +499,13 @@ static gint vflist_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer 
 		}
 
 	vfl->popup = vflist_pop_menu(vfl, vfl->click_fd);
-	gtk_menu_popup(GTK_MENU(vfl->popup), NULL, NULL, vflist_menu_position_cb, vfl, 0, GDK_CURRENT_TIME);
+	{
+			GtkTreePath *tpath;
+
+			gtk_tree_view_get_cursor(GTK_TREE_VIEW(vfl->listview), &tpath, NULL);
+			popup_menu_at_cell(vfl->popup, GTK_TREE_VIEW(vfl->listview), tpath, FILE_COLUMN_NAME - 1);
+			if (tpath) gtk_tree_path_free(tpath);
+			}
 
 	return TRUE;
 }
@@ -546,8 +536,7 @@ static gint vflist_press_cb(GtkWidget *widget, GdkEventButton *bevent, gpointer 
 	if (bevent->button == 3)
 		{
 		vfl->popup = vflist_pop_menu(vfl, vfl->click_fd);
-		gtk_menu_popup(GTK_MENU(vfl->popup), NULL, NULL, NULL, NULL,
-				bevent->button, bevent->time);
+		gtk_menu_popup_at_pointer(GTK_MENU(vfl->popup), NULL);
 		return TRUE;
 		}
 
@@ -947,7 +936,7 @@ static gint vflist_thumb_next(ViewFileList *vfl)
 
 	/* first check the visible files */
 
-	if (GTK_WIDGET_REALIZED(vfl->listview) &&
+	if (gtk_widget_get_realized(vfl->listview) &&
 	    gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(vfl->listview), 0, 0, &tpath, NULL, NULL, NULL))
 		{
 		GtkTreeModel *store;
@@ -1315,7 +1304,7 @@ static void vflist_listview_set_height(GtkWidget *listview, gint thumb)
 
 	gtk_tree_view_column_set_fixed_width(column, (thumb) ? thumb_max_width : 4);
 
-	list = gtk_tree_view_column_get_cell_renderers(column);
+	list = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(column));
 	if (!list) return;
 	cell = list->data;
 	g_list_free(list);
@@ -1346,7 +1335,7 @@ static void vflist_populate_view(ViewFileList *vfl)
 		return;
 		}
 
-	if (GTK_WIDGET_REALIZED(vfl->listview) &&
+	if (gtk_widget_get_realized(vfl->listview) &&
 	    gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(vfl->listview), 0, 0, &tpath, NULL, NULL, NULL))
 		{
 		visible_row = gtk_tree_row_reference_new(GTK_TREE_MODEL(store), tpath);
@@ -1505,10 +1494,7 @@ static GdkColor *vflist_listview_color_shifted(GtkWidget *widget)
 
 	if (done != widget)
 		{
-		GtkStyle *style;
-
-		style = gtk_widget_get_style(widget);
-		memcpy(&color, &style->base[GTK_STATE_NORMAL], sizeof(color));
+		gq_widget_theme_color(widget, "theme_base_color", &color);
 		shift_color(&color, -1, 0);
 		done = widget;
 		}

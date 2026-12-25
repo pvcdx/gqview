@@ -642,9 +642,9 @@ gchar *cache_get_location(CacheType type, const gchar *source, gint include_name
 	gchar *path = NULL;
 	gchar *base;
 	gchar *name = NULL;
-	const gchar *cache_rc;
-	const gchar *cache_local;
-	const gchar *cache_ext;
+	const gchar *cache_rc = NULL;
+	const gchar *cache_local = NULL;
+	const gchar *cache_ext = NULL;
 
 	if (!source) return NULL;
 
@@ -685,9 +685,9 @@ gchar *cache_find_location(CacheType type, const gchar *source)
 	gchar *path;
 	const gchar *name;
 	gchar *base;
-	const gchar *cache_rc;
-	const gchar *cache_local;
-	const gchar *cache_ext;
+	const gchar *cache_rc = NULL;
+	const gchar *cache_local = NULL;
+	const gchar *cache_ext = NULL;
 	gint prefer_local;
 
 	if (!source) return NULL;

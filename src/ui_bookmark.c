@@ -19,8 +19,10 @@
 #include <string.h>
 
 #include <gtk/gtk.h>
+#include "gtk3compat.h"
 
 #include <gdk/gdkkeysyms.h> /* for key values */
+#include <gdk/gdkkeysyms-compat.h>
 
 #include "ui_bookmark.h"
 
@@ -605,7 +607,7 @@ static void bookmark_edit(const gchar *key, const gchar *text, GtkWidget *parent
 	p->name_entry = gtk_entry_new();
 	gtk_widget_set_size_request(p->name_entry, 300, -1);
 	if (p->bb->name) gtk_entry_set_text(GTK_ENTRY(p->name_entry), p->bb->name);
-	gtk_table_attach_defaults(GTK_TABLE(table), p->name_entry, 1, 2, 0, 1);
+	gq_table_attach_defaults(table, p->name_entry, 1, 2, 0, 1);
 	generic_dialog_attach_default(gd, p->name_entry);
 	gtk_widget_show(p->name_entry);
 
@@ -614,7 +616,7 @@ static void bookmark_edit(const gchar *key, const gchar *text, GtkWidget *parent
 	label = tab_completion_new_with_history(&p->path_entry, p->bb->path,
 						"bookmark_path", -1, NULL, NULL);
 	tab_completion_add_select_button(p->path_entry, NULL, TRUE);
-	gtk_table_attach_defaults(GTK_TABLE(table), label, 1, 2, 1, 2);
+	gq_table_attach_defaults(table, label, 1, 2, 1, 2);
 	generic_dialog_attach_default(gd, p->path_entry);
 	gtk_widget_show(label);
 
@@ -625,7 +627,7 @@ static void bookmark_edit(const gchar *key, const gchar *text, GtkWidget *parent
 	label = tab_completion_new_with_history(&p->icon_entry, icon,
 		       				"bookmark_icons", -1, NULL, NULL);
 	tab_completion_add_select_button(p->icon_entry, _("Select icon"), FALSE);
-	gtk_table_attach_defaults(GTK_TABLE(table), label, 1, 2, 2, 3);
+	gq_table_attach_defaults(table, label, 1, 2, 2, 3);
 	generic_dialog_attach_default(gd, p->icon_entry);
 	gtk_widget_show(label);
 
@@ -695,14 +697,6 @@ static void bookmark_menu_remove_cb(GtkWidget *widget, gpointer data)
 	bookmark_populate_all(bm->key);
 }
 
-static void bookmark_menu_position_cb(GtkMenu *menu, gint *x, gint *y, gint *pushed_in, gpointer data)
-{
-	GtkWidget *button = data;
-
-	gdk_window_get_origin(button->window, x, y);
-	*y += button->allocation.y + button->allocation.height;
-}
-
 static void bookmark_menu_popup(BookMarkData *bm, GtkWidget *button,
 				gint button_n, guint32 time, gint local)
 {
@@ -726,12 +720,11 @@ static void bookmark_menu_popup(BookMarkData *bm, GtkWidget *button,
 
 	if (local)
 		{
-		gtk_menu_popup(GTK_MENU(menu), NULL, NULL,
-			       bookmark_menu_position_cb, button, button_n, time);
+		popup_menu_at_widget(menu, button, FALSE);
 		}
 	else
 		{
-		gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, button_n, time);
+		gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 		}
 }
 
@@ -787,7 +780,7 @@ static void bookmark_drag_set_data(GtkWidget *button,
 	gint length = 0;
 	GList *list = NULL;
 
-	if (context->dest_window == bm->widget->window) return;
+	if (gdk_drag_context_get_dest_window(context) == gtk_widget_get_window(bm->widget)) return;
 
 	b = g_object_get_data(G_OBJECT(button), "bookbuttondata");
 	if (!b) return;
@@ -808,7 +801,7 @@ static void bookmark_drag_set_data(GtkWidget *button,
 
 	if (!uri_text) return;
 
-	gtk_selection_data_set(selection_data, selection_data->target,
+	gtk_selection_data_set(selection_data, gtk_selection_data_get_target(selection_data),
 			       8, (guchar *)uri_text, length);
 	g_free(uri_text);
 }
@@ -819,16 +812,14 @@ static void bookmark_drag_begin(GtkWidget *button, GdkDragContext *context, gpoi
 	GdkModifierType mask;
 	gint x, y;
 
-	pixbuf = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8,
-		       		button->allocation.width, button->allocation.height);
-	gdk_pixbuf_get_from_drawable(pixbuf, button->window, NULL,
-				     button->allocation.x, button->allocation.y,
-				     0, 0, button->allocation.width, button->allocation.height);
+	pixbuf = gdk_pixbuf_get_from_window(gtk_widget_get_window(button),
+					   gq_widget_allocation(button).x, gq_widget_allocation(button).y,
+					   gq_widget_allocation(button).width, gq_widget_allocation(button).height);
 
-	gdk_window_get_pointer(button->window, &x, &y, &mask);
+	gq_window_get_pointer(gtk_widget_get_window(button), &x, &y, &mask);
 
 	gtk_drag_set_icon_pixbuf(context, pixbuf,
-		       		 x - button->allocation.x, y - button->allocation.y);
+		       		 x - gq_widget_allocation(button).x, y - gq_widget_allocation(button).y);
 	g_object_unref(pixbuf);
 }
 
@@ -904,7 +895,7 @@ static void bookmark_populate(BookMarkData *bm)
 			g_object_set_data_full(G_OBJECT(b->button), "bookbuttondata",
 					       b, (GDestroyNotify)bookmark_free);
 
-			box = gtk_hbox_new(FALSE, PREF_PAD_BUTTON_GAP);
+			box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_BUTTON_GAP);
 			gtk_container_add(GTK_CONTAINER(b->button), box);
 			gtk_widget_show(box);
 
@@ -932,13 +923,13 @@ static void bookmark_populate(BookMarkData *bm)
 					}
 				else
 					{
-					b->image = gtk_image_new_from_stock(GTK_STOCK_MISSING_IMAGE,
+					b->image = gq_image_new_from_stock(GTK_STOCK_MISSING_IMAGE,
 						       			    GTK_ICON_SIZE_BUTTON);
 					}
 				}
 			else
 				{
-				b->image = gtk_image_new_from_stock(GTK_STOCK_JUMP_TO, GTK_ICON_SIZE_BUTTON);
+				b->image = gq_image_new_from_stock(GTK_STOCK_JUMP_TO, GTK_ICON_SIZE_BUTTON);
 				}
 			gtk_box_pack_start(GTK_BOX(box), b->image, FALSE, FALSE, 0);
 			gtk_widget_show(b->image);
@@ -1003,7 +994,7 @@ static void bookmark_dnd_get_data(GtkWidget *widget,
 		{
 		case TARGET_URI_LIST:
 		case TARGET_X_URL:
-			list = uri_list_from_text((gchar *)selection_data->data, FALSE);
+			list = uri_list_from_text((gchar *)gtk_selection_data_get_data(selection_data), FALSE);
 			break;
 		}
 
@@ -1056,8 +1047,8 @@ GtkWidget *bookmark_list_new(const gchar *key,
 	gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled),
 				       GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
 
-	bm->box = gtk_vbox_new(FALSE, 0);
-	gtk_scrolled_window_add_with_viewport(GTK_SCROLLED_WINDOW(scrolled), bm->box);
+	bm->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+	gtk_container_add(GTK_CONTAINER(scrolled), bm->box);
 	gtk_widget_show(bm->box);
 
 	bookmark_populate(bm);
@@ -1174,13 +1165,13 @@ GtkWidget *history_combo_new(GtkWidget **entry, const gchar *text,
 	hc->history_key = g_strdup(history_key);
 	hc->history_levels = max_levels;
 
-	hc->combo = gtk_combo_box_entry_new_text();
+	hc->combo = gtk_combo_box_text_new_with_entry();
 #if 0
 	gtk_combo_set_case_sensitive(GTK_COMBO(hc->combo), TRUE);
 	gtk_combo_set_use_arrows(GTK_COMBO(hc->combo), FALSE);
 #endif
 
-	hc->entry = GTK_BIN(hc->combo)->child;
+	hc->entry = gtk_bin_get_child(GTK_BIN(hc->combo));
 
 	g_object_set_data(G_OBJECT(hc->combo), "history_combo_data", hc);
 	g_object_set_data(G_OBJECT(hc->entry), "history_combo_data", hc);
@@ -1190,7 +1181,7 @@ GtkWidget *history_combo_new(GtkWidget **entry, const gchar *text,
 	work = history_list_get_by_key(hc->history_key);
 	while (work)
 		{
-		gtk_combo_box_append_text(GTK_COMBO_BOX(hc->combo), (gchar *)work->data);
+		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(hc->combo), (gchar *)work->data);
 		work = work->next;
 		n++;
 		}
@@ -1247,7 +1238,7 @@ void history_combo_append_history(GtkWidget *widget, const gchar *text)
 		work = history_list_get_by_key(hc->history_key);
 		while (work)
 			{
-			gtk_combo_box_append_text(GTK_COMBO_BOX(hc->combo), (gchar *)work->data);
+			gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(hc->combo), (gchar *)work->data);
 			work = work->next;
 			}
 		}
@@ -1330,8 +1321,7 @@ gchar *uri_text_escape(const gchar *text)
 		p++;
 		}
 
-	result = string->str;
-	g_string_free(string, FALSE);
+	result = g_string_free(string, FALSE);
 
 	/* dropped filenames are expected to be utf-8 compatible */
 	if (!g_utf8_validate(result, -1, NULL))
@@ -1485,9 +1475,8 @@ gchar *uri_text_from_list(GList *list, gint *len, gint plain_text)
 		work = work->next;
 		}
 
-	uri_text = string->str;
 	if (len) *len = string->len;
-	g_string_free(string, FALSE);
+	uri_text = g_string_free(string, FALSE);
 
 	return uri_text;
 }

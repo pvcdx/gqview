@@ -16,6 +16,7 @@
 #include "intl.h"
 
 #include <gtk/gtk.h>
+#include "gtk3compat.h"
 
 
 /* comment this out if not using this from within GQview
@@ -72,7 +73,7 @@ typedef struct _QueueData QueueData;
 
 struct _ImageTile
 {
-	GdkPixmap *pixmap;	/* off screen buffer */
+	cairo_surface_t *pixmap;	/* off screen buffer (GTK3: cairo image surface) */
 	GdkPixbuf *pixbuf;	/* pixbuf area for zooming */
 	gint x;			/* x offset into image */
 	gint y;			/* y offset into image */
@@ -90,6 +91,7 @@ struct _ImageTile
 
 	ImageTileRenderType render_todo;	/* what to do (see above) */
 	ImageTileRenderType render_done;	/* highest that has been done before on tile */
+	gboolean preview;	/* pixmap holds a fast render, quality pass is still to come */
 
 	QueueData *qd;
 	QueueData *qd2;
@@ -122,7 +124,6 @@ struct _OverlayData
 	gint id;
 
 	GdkPixbuf *pixbuf;
-	GdkWindow *window;
 
 	gint x;
 	gint y;
@@ -172,13 +173,13 @@ static void pixbuf_renderer_set_property(GObject *object, guint prop_id,
 					 const GValue *value, GParamSpec *pspec);
 static void pixbuf_renderer_get_property(GObject *object, guint prop_id,
 					 GValue *value, GParamSpec *pspec);
-static gint pixbuf_renderer_expose(GtkWidget *widget, GdkEventExpose *event);
+static gboolean pixbuf_renderer_draw(GtkWidget *widget, cairo_t *cr);
 
 static void pr_render_complete_signal(PixbufRenderer *pr);
 
 static void pr_overlay_list_clear(PixbufRenderer *pr);
 static void pr_scroller_timer_set(PixbufRenderer *pr, gint start);
-static void pr_border_draw(PixbufRenderer *pr, gint x, gint y, gint w, gint h);
+static void pr_border_draw(PixbufRenderer *pr, cairo_t *cr, gint x, gint y, gint w, gint h);
 
 
 static void pr_source_tile_free_all(PixbufRenderer *pr);
@@ -198,7 +199,7 @@ static void pr_zoom_sync(PixbufRenderer *pr, gdouble zoom,
 
 static void pr_signals_connect(PixbufRenderer *pr);
 static void pr_size_cb(GtkWidget *widget, GtkAllocation *allocation, gpointer data);
-static void pixbuf_renderer_paint(PixbufRenderer *pr, GdkRectangle *area);
+static void pixbuf_renderer_paint(PixbufRenderer *pr, cairo_t *cr, GdkRectangle *area);
 
 
 /*
@@ -245,7 +246,7 @@ static void pixbuf_renderer_class_init(PixbufRendererClass *class)
 
 	gobject_class->finalize = pixbuf_renderer_finalize;
 
-	widget_class->expose_event = pixbuf_renderer_expose;
+	widget_class->draw = pixbuf_renderer_draw;
 
 	g_object_class_install_property(gobject_class,
 					PROP_ZOOM_MIN,
@@ -428,6 +429,10 @@ static void pixbuf_renderer_init(PixbufRenderer *pr)
 
 	box = GTK_WIDGET(pr);
 
+	/* default image-area background follows the theme window colour until
+	 * the application overrides it via pixbuf_renderer_set_color() */
+	gq_widget_theme_color(box, "theme_bg_color", &pr->background);
+
 	pr->zoom_min = PR_ZOOM_MIN;
 	pr->zoom_max = PR_ZOOM_MAX;
 	pr->zoom_quality = GDK_INTERP_BILINEAR;
@@ -456,7 +461,7 @@ static void pixbuf_renderer_init(PixbufRenderer *pr)
 	pr->source_tiles_enabled = FALSE;
 	pr->source_tiles = NULL;
 
-	gtk_widget_set_double_buffered(box, FALSE);
+	/* double-buffering is implicit under the GTK3 draw model */
 	g_signal_connect_after(G_OBJECT(box), "size_allocate",
 			       G_CALLBACK(pr_size_cb), pr);
 
@@ -605,29 +610,17 @@ static void pixbuf_renderer_get_property(GObject *object, guint prop_id,
 		}
 }
 
-static gint pixbuf_renderer_expose(GtkWidget *widget, GdkEventExpose *event)
+static gboolean pixbuf_renderer_draw(GtkWidget *widget, cairo_t *cr)
 {
-	if (GTK_WIDGET_DRAWABLE(widget))
+	GdkRectangle area;
+
+	if (!gtk_widget_is_drawable(widget)) return FALSE;
+
+	/* GTK3 gives us a cairo context already clipped to the dirty region;
+	 * recover its bounds and paint the border, cached tiles and overlays onto it. */
+	if (gdk_cairo_get_clip_rectangle(cr, &area))
 		{
-		if (!GTK_WIDGET_NO_WINDOW(widget))
-			{
-			if (event->window != widget->window)
-				{
-				GdkRectangle area;
-
-				gdk_window_get_position(event->window, &area.x, &area.y);
-
-				area.x += event->area.x;
-				area.y += event->area.y;
-				area.width = event->area.width;
-				area.height = event->area.height;
-				pixbuf_renderer_paint(PIXBUF_RENDERER(widget), &area);
-				}
-			else
-				{
-				pixbuf_renderer_paint(PIXBUF_RENDERER(widget), &event->area);
-				}
-			}
+		pixbuf_renderer_paint(PIXBUF_RENDERER(widget), cr, &area);
 		}
 
 	return FALSE;
@@ -643,7 +636,7 @@ static void widget_set_cursor(GtkWidget *widget, gint icon)
 {
 	GdkCursor *cursor;
 
-	if (!widget->window) return;
+	if (!gtk_widget_get_window(widget)) return;
 
 	if (icon == -1)
 		{
@@ -651,21 +644,75 @@ static void widget_set_cursor(GtkWidget *widget, gint icon)
 		}
 	else
 		{
-		cursor = gdk_cursor_new (icon);
+		cursor = gdk_cursor_new_for_display(gdk_display_get_default(), icon);
 		}
 
-	gdk_window_set_cursor(widget->window, cursor);
+	gdk_window_set_cursor(gtk_widget_get_window(widget), cursor);
 
-	if (cursor) gdk_cursor_unref(cursor);
+	if (cursor) g_object_unref(cursor);
 }
 
-static gint pixmap_calc_size(GdkPixmap *pixmap)
-{
-	gint w, h, d;
+/*
+ *-------------------------------------------------------------------
+ * GTK3 Cairo drawing helpers (ported from GdkGC/GdkPixmap drawing)
+ *-------------------------------------------------------------------
+ */
 
-	d = gdk_drawable_get_depth(pixmap);
-	gdk_drawable_get_size(pixmap, &w, &h);
-	return w * h * (d / 8);
+/* Mirror gdk_draw_pixbuf(): the pixbuf pixel at (src_x,src_y) is placed at
+ * (dest_x,dest_y) on cr, copying a w x h region. */
+static void pr_cairo_draw_pixbuf(cairo_t *cr, GdkPixbuf *pixbuf,
+				 gint src_x, gint src_y, gint dest_x, gint dest_y,
+				 gint w, gint h)
+{
+	cairo_save(cr);
+	cairo_rectangle(cr, dest_x, dest_y, w, h);
+	cairo_clip(cr);
+	gdk_cairo_set_source_pixbuf(cr, pixbuf, (gdouble)(dest_x - src_x), (gdouble)(dest_y - src_y));
+	cairo_paint(cr);
+	cairo_restore(cr);
+}
+
+/* Mirror gdk_draw_drawable() for a surface source. */
+static void pr_cairo_draw_surface(cairo_t *cr, cairo_surface_t *src,
+				  gint src_x, gint src_y, gint dest_x, gint dest_y,
+				  gint w, gint h)
+{
+	cairo_save(cr);
+	cairo_rectangle(cr, dest_x, dest_y, w, h);
+	cairo_clip(cr);
+	cairo_set_source_surface(cr, src, (gdouble)(dest_x - src_x), (gdouble)(dest_y - src_y));
+	/* on scaled (HiDPI) displays smoothing would blend each tile's edge with
+	 * nothing, and show as lines between the tiles */
+	cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_NEAREST);
+	cairo_paint(cr);
+	cairo_restore(cr);
+}
+
+/* Solid rectangle fill with an 8-bit-per-channel colour. */
+static void pr_cairo_fill_rect(cairo_t *cr, gint x, gint y, gint w, gint h,
+			       guint8 r, guint8 g, guint8 b)
+{
+	cairo_save(cr);
+	cairo_set_source_rgb(cr, r / 255.0, g / 255.0, b / 255.0);
+	cairo_rectangle(cr, x, y, w, h);
+	cairo_fill(cr);
+	cairo_restore(cr);
+}
+
+/* Fill a region of the widget's window with its background colour (replaces
+ * gdk_window_clear_area(), used for the letterbox border around the image). */
+static void pr_window_clear_area(PixbufRenderer *pr, cairo_t *cr, gint x, gint y, gint w, gint h)
+{
+	GdkColor *bg = &pr->background;
+
+	cairo_set_source_rgb(cr, bg->red / 65535.0, bg->green / 65535.0, bg->blue / 65535.0);
+	cairo_rectangle(cr, x, y, w, h);
+	cairo_fill(cr);
+}
+
+static gint pixmap_calc_size(cairo_surface_t *surface)
+{
+	return cairo_image_surface_get_width(surface) * cairo_image_surface_get_height(surface) * 4;
 }
 
 static gint pr_clip_region(gint x, gint y, gint w, gint h,
@@ -695,10 +742,10 @@ static gint pr_parent_window_sizable(PixbufRenderer *pr)
 
 	if (!pr->parent_window) return FALSE;
 	if (!pr->window_fit) return FALSE;
-	if (!GTK_WIDGET(pr)->window) return FALSE;
+	if (!gtk_widget_get_window(GTK_WIDGET(pr))) return FALSE;
 
-	if (!pr->parent_window->window) return FALSE;
-	state = gdk_window_get_state(pr->parent_window->window);
+	if (!gtk_widget_get_window(pr->parent_window)) return FALSE;
+	state = gdk_window_get_state(gtk_widget_get_window(pr->parent_window));
 	if (state & GDK_WINDOW_STATE_MAXIMIZED) return FALSE;
 
 	return TRUE;
@@ -714,8 +761,8 @@ static gint pr_parent_window_resize(PixbufRenderer *pr, gint w, gint h)
 
 	if (pr->window_limit)
 		{
-		gint sw = gdk_screen_width() * pr->window_limit_size / 100;
-		gint sh = gdk_screen_height() * pr->window_limit_size / 100;
+		gint sw = gq_screen_width() * pr->window_limit_size / 100;
+		gint sh = gq_screen_height() * pr->window_limit_size / 100;
 
 		if (w > sw) w = sw;
 		if (h > sh) h = sh;
@@ -724,13 +771,13 @@ static gint pr_parent_window_resize(PixbufRenderer *pr, gint w, gint h)
 	widget = GTK_WIDGET(pr);
 	parent = GTK_WIDGET(pr->parent_window);
 
-	w += (parent->allocation.width - widget->allocation.width);
-	h += (parent->allocation.height - widget->allocation.height);
+	w += (gq_widget_allocation(parent).width - gq_widget_allocation(widget).width);
+	h += (gq_widget_allocation(parent).height - gq_widget_allocation(widget).height);
 
-	gdk_drawable_get_size(parent->window, &ww, &wh);
+	ww = gdk_window_get_width(gtk_widget_get_window(parent)); wh = gdk_window_get_height(gtk_widget_get_window(parent));
 	if (w == ww && h == wh) return FALSE;
 
-	gdk_window_resize(parent->window, w, h);
+	gdk_window_resize(gtk_widget_get_window(parent), w, h);
 
 	return TRUE;
 }
@@ -779,13 +826,11 @@ static void pr_overlay_get_position(PixbufRenderer *pr, OverlayData *od,
 	if (h) *h = ph;
 }
 
-static void pr_overlay_draw(PixbufRenderer *pr, gint x, gint y, gint w, gint h,
-			    ImageTile *it)
+/* Draw the overlay pixbufs directly onto the widget's cairo context (GTK3 draw
+ * signal), over the image/border already painted there. No child windows. */
+static void pr_overlay_draw(PixbufRenderer *pr, cairo_t *cr, gint x, gint y, gint w, gint h)
 {
-	GtkWidget *box;
 	GList *work;
-
-	box = GTK_WIDGET(pr);
 
 	work = pr->overlay_list;
 	while (work)
@@ -800,57 +845,12 @@ static void pr_overlay_draw(PixbufRenderer *pr, gint x, gint y, gint w, gint h,
 		pr_overlay_get_position(pr, od, &px, &py, &pw, &ph);
 		if (pr_clip_region(x, y, w, h, px, py, pw, ph, &rx, &ry, &rw, &rh))
 			{
-			if (!pr->overlay_buffer)
-				{
-				pr->overlay_buffer = gdk_pixmap_new(((GtkWidget *)pr)->window, pr->tile_width, pr->tile_height, -1);
-				}
-
-			if (it)
-				{
-				gdk_draw_drawable(pr->overlay_buffer, box->style->fg_gc[GTK_WIDGET_STATE(box)],
-						  it->pixmap,
-						  rx - (pr->x_offset + (it->x - pr->x_scroll)),
-						  ry - (pr->y_offset + (it->y - pr->y_scroll)),
-						  0, 0, rw, rh);
-				gdk_draw_pixbuf(pr->overlay_buffer,
-						box->style->fg_gc[GTK_WIDGET_STATE(box)],
-						od->pixbuf,
-						rx - px, ry - py,
-						0, 0, rw, rh,
-						pr->dither_quality, rx, ry);
-				gdk_draw_drawable(od->window, box->style->fg_gc[GTK_WIDGET_STATE(box)],
-						  pr->overlay_buffer,
-						  0, 0,
-						  rx - px, ry - py, rw, rh);
-				}
-			else
-				{
-				/* no ImageTile means region may be larger than our scratch buffer */
-				gint sx, sy;
-
-				for (sx = rx; sx < rx + rw; sx += pr->tile_width)
-				    for(sy = ry; sy < ry + rh; sy += pr->tile_height)
-					{
-					gint sw, sh;
-
-					sw = MIN(rx + rw - sx, pr->tile_width);
-					sh = MIN(ry + rh - sy, pr->tile_height);
-
-					gdk_draw_rectangle(pr->overlay_buffer,
-							   box->style->bg_gc[GTK_WIDGET_STATE(box)], TRUE,
-							   0, 0, sw, sh);
-					gdk_draw_pixbuf(pr->overlay_buffer,
-							box->style->fg_gc[GTK_WIDGET_STATE(box)],
-							od->pixbuf,
-							sx - px, sy - py,
-							0, 0, sw, sh,
-							pr->dither_quality, sx, sy);
-					gdk_draw_drawable(od->window, box->style->fg_gc[GTK_WIDGET_STATE(box)],
-							  pr->overlay_buffer,
-							  0, 0,
-							  sx - px, sy - py, sw, sh);
-					}
-				}
+			cairo_save(cr);
+			cairo_rectangle(cr, rx, ry, rw, rh);
+			cairo_clip(cr);
+			gdk_cairo_set_source_pixbuf(cr, od->pixbuf, px, py);
+			cairo_paint(cr);
+			cairo_restore(cr);
 			}
 		}
 }
@@ -860,12 +860,10 @@ static void pr_overlay_queue_draw(PixbufRenderer *pr, OverlayData *od)
 	gint x, y, w, h;
 
 	pr_overlay_get_position(pr, od, &x, &y, &w, &h);
-	pr_queue(pr, pr->x_scroll - pr->x_offset + x,
-		 pr->y_scroll - pr->y_offset + y,
-		 w, h,
-		 FALSE, TILE_RENDER_ALL, FALSE, FALSE);
 
-	pr_border_draw(pr, x, y, w, h);
+	/* invalidate the overlay's area; the draw signal repaints image + overlay */
+	if (gtk_widget_get_realized(GTK_WIDGET(pr)))
+		gtk_widget_queue_draw_area(GTK_WIDGET(pr), x, y, w, h);
 }
 
 static void pr_overlay_queue_all(PixbufRenderer *pr)
@@ -892,13 +890,8 @@ static void pr_overlay_update_sizes(PixbufRenderer *pr)
 		OverlayData *od = work->data;
 		work = work->next;
 
-		if (od->relative && od->window)
-			{
-			gint x, y, w, h;
-
-			pr_overlay_get_position(pr, od, &x, &y, &w, &h);
-			gdk_window_move_resize(od->window, x, y, w, h);
-			}
+		/* positions are recomputed at draw time; just invalidate */
+		if (od->relative) pr_overlay_queue_draw(pr, od);
 		}
 }
 
@@ -923,9 +916,6 @@ gint pixbuf_renderer_overlay_add(PixbufRenderer *pr, GdkPixbuf *pixbuf, gint x, 
 {
 	OverlayData *od;
 	gint id;
-	gint px, py, pw, ph;
-	GdkWindowAttr attributes;
-	gint attributes_mask;
 
 	g_return_val_if_fail(IS_PIXBUF_RENDERER(pr), -1);
 	g_return_val_if_fail(pixbuf != NULL, -1);
@@ -942,20 +932,6 @@ gint pixbuf_renderer_overlay_add(PixbufRenderer *pr, GdkPixbuf *pixbuf, gint x, 
 	od->relative = relative;
 	od->always = always;
 
-	pr_overlay_get_position(pr, od, &px, &py, &pw, &ph);
-
-	attributes.window_type = GDK_WINDOW_CHILD;
-	attributes.wclass = GDK_INPUT_OUTPUT;
-	attributes.width = pw;
-	attributes.height = ph;
-	attributes.event_mask = GDK_EXPOSURE_MASK;
-	attributes_mask = 0;
-
-	od->window = gdk_window_new(GTK_WIDGET(pr)->window, &attributes, attributes_mask);
-	gdk_window_set_user_data (od->window, pr);
-	gdk_window_move(od->window, px, py);
-	gdk_window_show(od->window);
-
 	pr->overlay_list = g_list_append(pr->overlay_list, od);
 
 	pr_overlay_queue_draw(pr, od);
@@ -968,12 +944,11 @@ static void pr_overlay_free(PixbufRenderer *pr, OverlayData *od)
 	pr->overlay_list = g_list_remove(pr->overlay_list, od);
 
 	if (od->pixbuf) g_object_unref(G_OBJECT(od->pixbuf));
-	if (od->window) gdk_window_destroy(od->window);
 	g_free(od);
 
 	if (!pr->overlay_list && pr->overlay_buffer)
 		{
-		g_object_unref(pr->overlay_buffer);
+		cairo_surface_destroy(pr->overlay_buffer);
 		pr->overlay_buffer = NULL;
 		}
 }
@@ -1000,7 +975,7 @@ void pixbuf_renderer_overlay_set(PixbufRenderer *pr, gint id, GdkPixbuf *pixbuf,
 
 	if (pixbuf)
 		{
-		gint px, py, pw, ph;
+		pr_overlay_queue_draw(pr, od);		/* invalidate old position */
 
 		g_object_ref(G_OBJECT(pixbuf));
 		g_object_unref(G_OBJECT(od->pixbuf));
@@ -1009,9 +984,7 @@ void pixbuf_renderer_overlay_set(PixbufRenderer *pr, gint id, GdkPixbuf *pixbuf,
 		od->x = x;
 		od->y = y;
 
-		pr_overlay_queue_draw(pr, od);
-		pr_overlay_get_position(pr, od, &px, &py, &pw, &ph);
-		gdk_window_move_resize(od->window, px, py, pw, ph);
+		pr_overlay_queue_draw(pr, od);		/* invalidate new position */
 		}
 	else
 		{
@@ -1194,14 +1167,14 @@ static void pr_scroller_stop(PixbufRenderer *pr)
  *-------------------------------------------------------------------
  */
 
-static void pr_border_draw(PixbufRenderer *pr, gint x, gint y, gint w, gint h)
+static void pr_border_draw(PixbufRenderer *pr, cairo_t *cr, gint x, gint y, gint w, gint h)
 {
 	GtkWidget *box;
 	gint rx, ry, rw, rh;
 
 	box = GTK_WIDGET(pr);
 
-	if (!box->window) return;
+	if (!gtk_widget_get_window(box)) return;
 
 	if (!pr->pixbuf && !pr->source_tiles_enabled)
 		{
@@ -1210,8 +1183,7 @@ static void pr_border_draw(PixbufRenderer *pr, gint x, gint y, gint w, gint h)
 				   pr->window_width, pr->window_height,
 				   &rx, &ry, &rw, &rh))
 			{
-			gdk_window_clear_area(box->window, rx, ry, rw, rh);
-			pr_overlay_draw(pr, rx, ry, rw, rh, NULL);
+			pr_window_clear_area(pr, cr, rx, ry, rw, rh);
 			}
 		return;
 		}
@@ -1224,8 +1196,7 @@ static void pr_border_draw(PixbufRenderer *pr, gint x, gint y, gint w, gint h)
 				   pr->x_offset, pr->window_height,
 				   &rx, &ry, &rw, &rh))
 			{
-			gdk_window_clear_area(box->window, rx, ry, rw, rh);
-			pr_overlay_draw(pr, rx, ry, rw, rh, NULL);
+			pr_window_clear_area(pr, cr, rx, ry, rw, rh);
 			}
 		if (pr->window_width - pr->vis_width - pr->x_offset > 0 &&
 		    pr_clip_region(x, y, w, h,
@@ -1233,8 +1204,7 @@ static void pr_border_draw(PixbufRenderer *pr, gint x, gint y, gint w, gint h)
 				   pr->window_width - pr->vis_width - pr->x_offset, pr->window_height,
 				   &rx, &ry, &rw, &rh))
 			{
-			gdk_window_clear_area(box->window, rx, ry, rw, rh);
-			pr_overlay_draw(pr, rx, ry, rw, rh, NULL);
+			pr_window_clear_area(pr, cr, rx, ry, rw, rh);
 			}
 		}
 	if (pr->vis_height < pr->window_height)
@@ -1245,8 +1215,7 @@ static void pr_border_draw(PixbufRenderer *pr, gint x, gint y, gint w, gint h)
 				   pr->vis_width, pr->y_offset,
 				   &rx, &ry, &rw, &rh))
 			{
-			gdk_window_clear_area(box->window, rx, ry, rw, rh);
-			pr_overlay_draw(pr, rx, ry, rw, rh, NULL);
+			pr_window_clear_area(pr, cr, rx, ry, rw, rh);
 			}
 		if (pr->window_height - pr->vis_height - pr->y_offset > 0 &&
 		    pr_clip_region(x, y, w, h,
@@ -1254,44 +1223,34 @@ static void pr_border_draw(PixbufRenderer *pr, gint x, gint y, gint w, gint h)
 				   pr->vis_width, pr->window_height - pr->vis_height - pr->y_offset,
 				   &rx, &ry, &rw, &rh))
 			{
-			gdk_window_clear_area(box->window, rx, ry, rw, rh);
-			pr_overlay_draw(pr, rx, ry, rw, rh, NULL);
+			pr_window_clear_area(pr, cr, rx, ry, rw, rh);
 			}
 		}
 }
 
 static void pr_border_clear(PixbufRenderer *pr)
 {
-	pr_border_draw(pr, 0, 0, pr->window_width, pr->window_height);
+	if (gtk_widget_get_realized(GTK_WIDGET(pr)))
+		gtk_widget_queue_draw(GTK_WIDGET(pr));
 }
 
 void pixbuf_renderer_set_color(PixbufRenderer *pr, GdkColor *color)
 {
-	GtkStyle *style;
 	GtkWidget *widget;
 
 	g_return_if_fail(IS_PIXBUF_RENDERER(pr));
 
 	widget = GTK_WIDGET(pr);
 
-	style = gtk_style_copy(gtk_widget_get_style(widget));
-	g_object_ref(G_OBJECT(style));
-
 	if (color)
 		{
-		GdkColor *slot;
-
-		slot = &style->bg[GTK_STATE_NORMAL];
-
-		slot->red = color->red;
-		slot->green = color->green;
-		slot->blue = color->blue;
+		pr->background.red = color->red;
+		pr->background.green = color->green;
+		pr->background.blue = color->blue;
+		pr->background.pixel = 0;
 		}
 
-	gtk_widget_set_style(widget, style);
-	g_object_unref(G_OBJECT(style));
-
-	if (GTK_WIDGET_VISIBLE(widget)) pr_border_clear(pr);
+	if (gtk_widget_get_visible(widget)) pr_border_clear(pr);
 }
 
 void pixbuf_renderer_set_black(PixbufRenderer *pr, gint black)
@@ -1534,12 +1493,9 @@ static gint pr_source_tile_render(PixbufRenderer *pr, ImageTile *it,
 				  gint x, gint y, gint w, gint h,
 				  gint new_data, gint fast)
 {
-	GtkWidget *box;
 	GList *list;
 	GList *work;
 	gint draw = FALSE;
-
-	box = GTK_WIDGET(pr);
 
 	if (pr->zoom == 1.0 || pr->scale == 1.0)
 		{
@@ -1559,18 +1515,18 @@ static gint pr_source_tile_render(PixbufRenderer *pr, ImageTile *it,
 				{
 				if (st->blank)
 					{
-					gdk_draw_rectangle(it->pixmap, box->style->black_gc, TRUE,
-							   rx - st->x, ry - st->y, rw, rh);
+					cairo_t *cr = cairo_create(it->pixmap);
+					pr_cairo_fill_rect(cr, rx - st->x, ry - st->y, rw, rh, 0, 0, 0);
+					cairo_destroy(cr);
 					}
 				else /* (pr->zoom == 1.0 || pr->scale == 1.0) */
 					{
-					gdk_draw_pixbuf(it->pixmap,
-							box->style->fg_gc[GTK_WIDGET_STATE(box)],
-							st->pixbuf,
-							rx - st->x, ry - st->y,
-							rx - it->x, ry - it->y,
-							rw, rh,
-							pr->dither_quality, rx, ry);
+					cairo_t *cr = cairo_create(it->pixmap);
+					pr_cairo_draw_pixbuf(cr, st->pixbuf,
+							     rx - st->x, ry - st->y,
+							     rx - it->x, ry - it->y,
+							     rw, rh);
+					cairo_destroy(cr);
 					}
 				}
 			}
@@ -1618,8 +1574,9 @@ static gint pr_source_tile_render(PixbufRenderer *pr, ImageTile *it,
 				{
 				if (st->blank)
 					{
-					gdk_draw_rectangle(it->pixmap, box->style->black_gc, TRUE,
-							   rx - st->x, ry - st->y, rw, rh);
+					cairo_t *cr = cairo_create(it->pixmap);
+					pr_cairo_fill_rect(cr, rx - st->x, ry - st->y, rw, rh, 0, 0, 0);
+					cairo_destroy(cr);
 					}
 				else
 					{
@@ -1773,8 +1730,8 @@ static void pr_tile_free(ImageTile *it)
 {
 	if (!it) return;
 
-	if (it->pixbuf) gdk_pixbuf_unref(it->pixbuf);
-	if (it->pixmap) g_object_unref(it->pixmap);
+	if (it->pixbuf) g_object_unref(it->pixbuf);
+	if (it->pixmap) cairo_surface_destroy(it->pixmap);
 
 	g_free(it);
 }
@@ -1885,6 +1842,7 @@ static void pr_tile_invalidate_all(PixbufRenderer *pr)
 
 		it->render_done = TILE_RENDER_NONE;
 		it->render_todo = TILE_RENDER_ALL;
+		it->preview = FALSE;
 		it->blank = FALSE;
 
 		it->w = MIN(pr->tile_width, pr->width - it->x);
@@ -1917,6 +1875,7 @@ static void pr_tile_invalidate_region(PixbufRenderer *pr, gint x, gint y, gint w
 			{
 			it->render_done = TILE_RENDER_NONE;
 			it->render_todo = TILE_RENDER_ALL;
+			it->preview = FALSE;
 			}
 		}
 }
@@ -1950,10 +1909,10 @@ static void pr_tile_prepare(PixbufRenderer *pr, ImageTile *it)
 {
 	if (!it->pixmap)
 		{
-		GdkPixmap *pixmap;
+		cairo_surface_t *pixmap;
 		guint size;
 
-		pixmap = gdk_pixmap_new(((GtkWidget *)pr)->window, pr->tile_width, pr->tile_height, -1);
+		pixmap = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pr->tile_width, pr->tile_height);
 
 		size = pixmap_calc_size(pixmap);
 		pr_tile_free_space(pr, size, it);
@@ -2000,7 +1959,6 @@ static void pr_tile_render(PixbufRenderer *pr, ImageTile *it,
 			   gint x, gint y, gint w, gint h,
 			   gint new_data, gint fast)
 {
-	GtkWidget *box;
 	gint has_alpha;
 	gint draw = FALSE;
 
@@ -2021,13 +1979,13 @@ static void pr_tile_render(PixbufRenderer *pr, ImageTile *it,
 		}
 
 	if (!fast) it->render_todo = TILE_RENDER_NONE;
+	if (it->render_done != TILE_RENDER_ALL) it->preview = TRUE;
+	if (!fast) it->preview = FALSE;
 
 	if (new_data) it->blank = FALSE;
 
 	pr_tile_prepare(pr, it);
 	has_alpha = (pr->pixbuf && gdk_pixbuf_get_has_alpha(pr->pixbuf));
-
-	box = GTK_WIDGET(pr);
 
 	/* FIXME checker colors for alpha should be configurable,
 	 * also should be drawn for blank = TRUE
@@ -2036,8 +1994,9 @@ static void pr_tile_render(PixbufRenderer *pr, ImageTile *it,
 	if (it->blank)
 		{
 		/* no data, do fast rect fill */
-		gdk_draw_rectangle(it->pixmap, box->style->black_gc, TRUE,
-				   0, 0, it->w, it->h);
+		cairo_t *cr = cairo_create(it->pixmap);
+		pr_cairo_fill_rect(cr, 0, 0, it->w, it->h, 0, 0, 0);
+		cairo_destroy(cr);
 		}
 	else if (pr->source_tiles_enabled)
 		{
@@ -2058,13 +2017,12 @@ static void pr_tile_render(PixbufRenderer *pr, ImageTile *it,
 		else
 			{
 			/* faster, simple */
-			gdk_draw_pixbuf(it->pixmap,
-					box->style->fg_gc[GTK_WIDGET_STATE(box)],
-					pr->pixbuf,
-					it->x + x, it->y + y,
-					x, y,
-					w, h,
-					pr->dither_quality, it->x + x, it->y + y);
+			cairo_t *cr = cairo_create(it->pixmap);
+			pr_cairo_draw_pixbuf(cr, pr->pixbuf,
+					     it->x + x, it->y + y,
+					     x, y,
+					     w, h);
+			cairo_destroy(cr);
 			}
 		}
 	else
@@ -2103,13 +2061,9 @@ static void pr_tile_render(PixbufRenderer *pr, ImageTile *it,
 
 	if (draw && it->pixbuf && !it->blank)
 		{
-		gdk_draw_pixbuf(it->pixmap,
-				box->style->fg_gc[GTK_WIDGET_STATE(box)],
-				it->pixbuf,
-				x, y,
-				x, y,
-				w, h,
-				pr->dither_quality, it->x + x, it->y + y);
+		cairo_t *cr = cairo_create(it->pixmap);
+		pr_cairo_draw_pixbuf(cr, it->pixbuf, x, y, x, y, w, h);
+		cairo_destroy(cr);
 		}
 
 #if 0
@@ -2120,27 +2074,59 @@ static void pr_tile_render(PixbufRenderer *pr, ImageTile *it,
 }
 
 
-static void pr_tile_expose(PixbufRenderer *pr, ImageTile *it,
-			   gint x, gint y, gint w, gint h,
-			   gint new_data, gint fast)
+/* Blit the cached tiles covering image-space region (x,y,w,h) onto the draw
+ * context, rendering any tile not yet complete. Called from the draw signal. */
+static void pr_tile_blit_cr(PixbufRenderer *pr, cairo_t *cr, gint x, gint y, gint w, gint h)
 {
-	GtkWidget *box;
+	gint i, j;
+	gint x1, x2, y1, y2;
+	gint fast;
+	gint pending = FALSE;
 
-	pr_tile_render(pr, it, x, y, w, h, new_data, fast);
+	if (w < 1 || h < 1) return;
 
-	box = GTK_WIDGET(pr);
+	/* never do the slow scaling here, it would block the user interface: show a
+	 * quick render now and leave the quality pass to the idle queue
+	 */
+	fast = (pr->zoom_2pass && pr->zoom_quality != GDK_INTERP_NEAREST && pr->scale != 1.0);
 
-	gdk_draw_drawable(box->window, box->style->fg_gc[GTK_WIDGET_STATE(box)],
-			  it->pixmap, x, y,
-			  pr->x_offset + (it->x - pr->x_scroll) + x, pr->y_offset + (it->y - pr->y_scroll) + y, w, h);
+	x1 = (gint)floor((double)x / pr->tile_width) * pr->tile_width;
+	x2 = (gint)ceil((double)(x + w) / pr->tile_width) * pr->tile_width;
+	y1 = (gint)floor((double)y / pr->tile_height) * pr->tile_height;
+	y2 = (gint)ceil((double)(y + h) / pr->tile_height) * pr->tile_height;
 
-	if (pr->overlay_list)
+	for (j = y1; j <= y2; j += pr->tile_height)
+	    for (i = x1; i <= x2; i += pr->tile_width)
 		{
-		pr_overlay_draw(pr, pr->x_offset + (it->x - pr->x_scroll) + x,
-				pr->y_offset + (it->y - pr->y_scroll) + y,
-				w, h,
-				it);
+		ImageTile *it;
+		gint tx, ty, tw, th;
+
+		it = pr_tile_get(pr, i, j, FALSE);
+		if (!it) continue;
+
+		tx = (i < x) ? x - i : 0;
+		tw = x + w - i - tx;
+		if (tx + tw > pr->tile_width) tw = pr->tile_width - tx;
+
+		ty = (j < y) ? y - j : 0;
+		th = y + h - j - ty;
+		if (ty + th > pr->tile_height) th = pr->tile_height - ty;
+
+		if (tw < 1 || th < 1) continue;
+
+		if (it->render_done != TILE_RENDER_ALL && !(it->preview && it->pixmap))
+			{
+			pr_tile_render(pr, it, tx, ty, tw, th, FALSE, fast);
+			if (fast) pending = TRUE;
+			}
+
+		if (it->pixmap)
+			pr_cairo_draw_surface(cr, it->pixmap, tx, ty,
+					      pr->x_offset + (it->x - pr->x_scroll) + tx,
+					      pr->y_offset + (it->y - pr->y_scroll) + ty, tw, th);
 		}
+
+	if (pending) pr_queue(pr, x, y, w, h, TRUE, TILE_RENDER_ALL, FALSE, FALSE);
 }
 
 
@@ -2193,11 +2179,17 @@ static gint pr_queue_draw_idle_cb(gpointer data)
 		fast = FALSE;
 		}
 
-	if (GTK_WIDGET_REALIZED(pr))
+	if (gtk_widget_get_realized(GTK_WIDGET(pr)))
 		{
 		if (pr_tile_is_visible(pr, qd->it))
 			{
-			pr_tile_expose(pr, qd->it, qd->x, qd->y, qd->w, qd->h, qd->new_data, fast);
+			/* render into the tile's cached surface, then invalidate its
+			 * on-screen area so the draw signal blits it (no direct window draw) */
+			pr_tile_render(pr, qd->it, qd->x, qd->y, qd->w, qd->h, qd->new_data, fast);
+			gtk_widget_queue_draw_area(GTK_WIDGET(pr),
+				pr->x_offset + (qd->it->x - pr->x_scroll) + qd->x,
+				pr->y_offset + (qd->it->y - pr->y_scroll) + qd->y,
+				qd->w, qd->h);
 			}
 		else if (qd->new_data)
 			{
@@ -2447,6 +2439,7 @@ static void pr_queue(PixbufRenderer *pr, gint x, gint y, gint w, gint h,
 static void pr_redraw(PixbufRenderer *pr, gint new_data)
 {
 	pr_queue_clear(pr);
+	gtk_widget_queue_draw(GTK_WIDGET(pr));
 	pr_queue(pr, 0, 0, pr->width, pr->height, TRUE, TILE_RENDER_ALL, new_data, FALSE);
 }
 
@@ -2591,8 +2584,8 @@ static gint pr_zoom_clamp(PixbufRenderer *pr, gdouble zoom,
 
 		if (sizeable)
 			{
-			max_w = gdk_screen_width();
-			max_h = gdk_screen_height();
+			max_w = gq_screen_width();
+			max_h = gq_screen_height();
 
 			if (pr->window_limit)
 				{
@@ -2808,19 +2801,30 @@ static void pr_size_cb(GtkWidget *widget, GtkAllocation *allocation, gpointer da
 	pr_size_sync(pr, allocation->width, allocation->height);
 }
 
-static void pixbuf_renderer_paint(PixbufRenderer *pr, GdkRectangle *area)
+static void pixbuf_renderer_paint(PixbufRenderer *pr, cairo_t *cr, GdkRectangle *area)
 {
-	gint x, y;
+	gint x, y, w, h;
 
-	pr_border_draw(pr, area->x, area->y, area->width, area->height);
+	/* letterbox border background (areas outside the image) */
+	pr_border_draw(pr, cr, area->x, area->y, area->width, area->height);
 
+	/* without an image any remaining tiles belong to the previous one */
+	if (!pr->pixbuf && !pr->source_tiles_enabled)
+		{
+		pr_overlay_draw(pr, cr, area->x, area->y, area->width, area->height);
+		return;
+		}
+
+	/* cached image tiles for the dirty region */
 	x = MAX(0, (gint)area->x - pr->x_offset + pr->x_scroll);
 	y = MAX(0, (gint)area->y - pr->y_offset + pr->y_scroll);
+	w = MIN((gint)area->width, pr->width - x);
+	h = MIN((gint)area->height, pr->height - y);
+	if (w > 0 && h > 0) pr_tile_blit_cr(pr, cr, x, y, w, h);
 
-	pr_queue(pr, x, y,
-		 MIN((gint)area->width, pr->width - x),
-		 MIN((gint)area->height, pr->height - y),
-		 FALSE, TILE_RENDER_ALL, FALSE, FALSE);
+	/* overlays on top of everything */
+	if (pr->overlay_list)
+		pr_overlay_draw(pr, cr, area->x, area->y, area->width, area->height);
 }
 
 /*
@@ -2850,6 +2854,11 @@ void pixbuf_renderer_scroll(PixbufRenderer *pr, gint x, gint y)
 
 	pr_scroll_notify_signal(pr);
 
+	/* everything moved, so repaint it all in one frame: invalidating tile by
+	 * tile would show old and new positions side by side
+	 */
+	gtk_widget_queue_draw(GTK_WIDGET(pr));
+
 	x_off = pr->x_scroll - old_x;
 	y_off = pr->y_scroll - old_y;
 
@@ -2864,78 +2873,19 @@ void pixbuf_renderer_scroll(PixbufRenderer *pr, gint x, gint y)
 		}
 	else
 		{
-		gint x1, y1;
-		gint x2, y2;
-		GtkWidget *box;
-		GdkGC *gc;
-		GdkEvent *event;
-
-		if (x_off < 0)
-			{
-			x1 = abs(x_off);
-			x2 = 0;
-			}
-		else
-			{
-			x1 = 0;
-			x2 = abs(x_off);
-			}
-
-		if (y_off < 0)
-			{
-			y1 = abs(y_off);
-			y2 = 0;
-			}
-		else
-			{
-			y1 = 0;
-			y2 = abs(y_off);
-			}
-
-		box = GTK_WIDGET(pr);
-
-		gc = gdk_gc_new(box->window);
-		gdk_gc_set_exposures(gc, TRUE);
-		gdk_draw_drawable(box->window, gc,
-				  box->window,
-				  x2 + pr->x_offset, y2 + pr->y_offset,
-				  x1 + pr->x_offset, y1 + pr->y_offset, w, h);
-		g_object_unref(gc);
-
+		/* GTK3: the GTK2 GdkGC window self-blit plus graphics-expose scroll
+		 * optimization has no equivalent in the Cairo drawing model. The tile
+		 * backing surfaces are cached, so simply re-exposing the whole visible
+		 * region re-blits already-rendered tiles cheaply (only newly scrolled-in
+		 * tiles are actually rendered).
+		 */
 		if (pr->overlay_list)
 			{
 			pr_overlay_queue_all(pr);
 			}
 
-		w = pr->vis_width - w;
-		h = pr->vis_height - h;
-
-		if (w > 0)
-			{
-			pr_queue(pr,
-				 x_off > 0 ? pr->x_scroll + (pr->vis_width - w) : pr->x_scroll, pr->y_scroll,
-				 w, pr->vis_height, TRUE, TILE_RENDER_ALL, FALSE, FALSE);
-			}
-		if (h > 0)
-			{
-			/* FIXME, to optimize this, remove overlap */
-			pr_queue(pr,
-				 pr->x_scroll, y_off > 0 ? pr->y_scroll + (pr->vis_height - h) : pr->y_scroll,
-				 pr->vis_width, h, TRUE, TILE_RENDER_ALL, FALSE, FALSE);
-			}
-
-		/* process exposures here, "expose_event" seems to miss a few with obstructed windows */
-		while ((event = gdk_event_get_graphics_expose(box->window)) != NULL)
-			{
-			pixbuf_renderer_paint(pr, &event->expose.area);
-
-			if (event->expose.count == 0)
-				{
-				gdk_event_free(event);
-				break;
-				}
-			gdk_event_free(event);
-			}
+		pr_queue(pr, pr->x_scroll, pr->y_scroll,
+			 pr->vis_width, pr->vis_height, TRUE, TILE_RENDER_ALL, FALSE, FALSE);
 		}
 }
 
@@ -2976,7 +2926,7 @@ static gint pr_mouse_motion_cb(GtkWidget *widget, GdkEventButton *bevent, gpoint
 		pr->scroller_ypos = bevent->y;
 		}
 
-	if (!pr->in_drag || !gdk_pointer_is_grabbed()) return FALSE;
+	if (!pr->in_drag || !gq_pointer_is_grabbed()) return FALSE;
 
 	if (pr->drag_moved < PR_DRAG_SCROLL_THRESHHOLD)
 		{
@@ -3022,9 +2972,7 @@ static gint pr_mouse_press_cb(GtkWidget *widget, GdkEventButton *bevent, gpointe
 			pr->drag_last_x = bevent->x;
 			pr->drag_last_y = bevent->y;
 			pr->drag_moved = 0;
-			gdk_pointer_grab(widget->window, FALSE,
-					 GDK_POINTER_MOTION_MASK | GDK_BUTTON_RELEASE_MASK,
-					 NULL, NULL, bevent->time);
+			gq_seat_pointer_grab(gtk_widget_get_window(widget), FALSE);
 			gtk_grab_add(widget);
 			break;
 		case 2:
@@ -3038,7 +2986,7 @@ static gint pr_mouse_press_cb(GtkWidget *widget, GdkEventButton *bevent, gpointe
 		}
 
 	parent = gtk_widget_get_parent(widget);
-	if (widget && GTK_WIDGET_CAN_FOCUS(parent))
+	if (widget && gtk_widget_get_can_focus(parent))
 		{
 		gtk_widget_grab_focus(parent);
 		}
@@ -3058,10 +3006,10 @@ static gint pr_mouse_release_cb(GtkWidget *widget, GdkEventButton *bevent, gpoin
 		return TRUE;
 		}
 
-	if (gdk_pointer_is_grabbed() && GTK_WIDGET_HAS_GRAB(pr))
+	if (gq_pointer_is_grabbed() && gtk_widget_has_grab(GTK_WIDGET(pr)))
 		{
 		gtk_grab_remove(widget);
-		gdk_pointer_ungrab(bevent->time);
+		gq_seat_ungrab();
 		widget_set_cursor(widget, -1);
 		}
 
@@ -3121,7 +3069,11 @@ static void pr_signals_connect(PixbufRenderer *pr)
 
 	gtk_widget_set_events(GTK_WIDGET(pr), GDK_POINTER_MOTION_MASK |
 					      GDK_BUTTON_RELEASE_MASK | GDK_BUTTON_PRESS_MASK |
-					      GDK_LEAVE_NOTIFY_MASK);
+					      GDK_LEAVE_NOTIFY_MASK |
+					      /* GTK3: the wheel no longer arrives as button 4/5 press
+					       * events, so GDK_SCROLL_MASK is now required for the
+					       * "scroll_event" handler to fire. */
+					      GDK_SCROLL_MASK);
 
 	g_signal_connect(G_OBJECT(pr), "drag_begin",
 			 G_CALLBACK(pr_mouse_drag_cb), pr);
@@ -3147,11 +3099,8 @@ static void pr_pixbuf_sync(PixbufRenderer *pr, gdouble zoom)
 
 		box = GTK_WIDGET(pr);
 
-		if (GTK_WIDGET_REALIZED(box))
-			{
-			gdk_window_clear(box->window);
-			pr_overlay_draw(pr, 0, 0, pr->window_width, pr->window_height, NULL);
-			}
+		/* no image: invalidate so the draw signal repaints the background + overlays */
+		if (gtk_widget_get_realized(box)) gtk_widget_queue_draw(box);
 
 		pr_update_signal(pr);
 

@@ -1,5 +1,5 @@
 ###################################################################
-##                          GQview 2.1.5      (December 3, 2006) ##
+##                          GQview 2.2.0     (December 25, 2026) ##
 ##                                                               ##
 ##              Copyright (C) 1999 - 2006 John Ellis.            ##
 ##                                                               ##
@@ -39,7 +39,7 @@ homepage: http://gqview.sourceforge.net
 ======== Requirements
 
   Required libraries:
-    GTK+ 2.4.x: ftp://ftp.gtk.org/pub/gtk
+    GTK+ 3.22 or newer: https://www.gtk.org
 
   Optional libraries:
     lcms, for color management support: http://www.littlecms.com

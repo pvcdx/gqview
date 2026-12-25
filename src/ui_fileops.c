@@ -24,6 +24,7 @@
 
 #include <glib.h>
 #include <gtk/gtk.h>	/* for locale warning dialog */
+#include "gtk3compat.h"	/* stock-id redefines (after gtk.h) */
 
 #include "ui_fileops.h"
 
@@ -79,7 +80,7 @@ static void encoding_dialog(const gchar *path)
 	if (gtk_main_level() == 0)
 		{
 		/* gtk not initialized */
-		gtk_init_add(encoding_dialog_delay, g_strdup(path));
+		g_idle_add((GSourceFunc)encoding_dialog_delay, g_strdup(path));
 		return;
 		}
 

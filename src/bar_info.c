@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "bar_info.h"
 
 #include "cache.h"
@@ -539,17 +540,17 @@ static void keyword_dialog_show(void)
 	gtk_container_add(GTK_CONTAINER(scrolled), keyword_dialog->treeview);
 	gtk_widget_show(keyword_dialog->treeview);
 
-	hbox = gtk_hbox_new(FALSE, 5);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
 	gtk_box_pack_start(GTK_BOX(keyword_dialog->gd->vbox), hbox, FALSE, FALSE, 0);
 	gtk_widget_show(hbox);
 
-	button = gtk_button_new_from_stock(GTK_STOCK_ADD);
+	button = gq_button_new_from_stock(GTK_STOCK_ADD);
 	g_signal_connect(G_OBJECT(button), "clicked",
 			 G_CALLBACK(keyword_dialog_add_cb), keyword_dialog);
 	gtk_box_pack_start(GTK_BOX(hbox), button, FALSE, FALSE, 0);
 	gtk_widget_show(button);
 
-	button = gtk_button_new_from_stock(GTK_STOCK_REMOVE);
+	button = gq_button_new_from_stock(GTK_STOCK_REMOVE);
 	g_signal_connect(G_OBJECT(button), "clicked",
 			 G_CALLBACK(keyword_dialog_remove_cb), keyword_dialog);
 	gtk_box_pack_start(GTK_BOX(hbox), button, FALSE, FALSE, 0);
@@ -807,8 +808,8 @@ gint bar_info_event(GtkWidget *bar, GdkEvent *event)
 	bd = g_object_get_data(G_OBJECT(bar), "bar_info_data");
 	if (!bd) return FALSE;
 
-	if (GTK_WIDGET_HAS_FOCUS(bd->keyword_view)) return gtk_widget_event(bd->keyword_view, event);
-	if (GTK_WIDGET_HAS_FOCUS(bd->comment_view)) return gtk_widget_event(bd->comment_view, event);
+	if (gtk_widget_has_focus(bd->keyword_view)) return gtk_widget_event(bd->keyword_view, event);
+	if (gtk_widget_has_focus(bd->comment_view)) return gtk_widget_event(bd->comment_view, event);
 
 	return FALSE;
 }
@@ -976,7 +977,7 @@ GtkWidget *bar_info_new(const gchar *path, gint metadata_only, GtkWidget *boundi
 	bd->list_func = NULL;
 	bd->list_data = NULL;
 
-	bd->vbox = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	bd->vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 	g_object_set_data(G_OBJECT(bd->vbox), "bar_info_data", bd);
 	g_signal_connect(G_OBJECT(bd->vbox), "destroy",
 			 G_CALLBACK(bar_info_destroy), bd);
@@ -1012,20 +1013,20 @@ GtkWidget *bar_info_new(const gchar *path, gint metadata_only, GtkWidget *boundi
 		bd->label_file_time = NULL;
 		}
 
-	table = gtk_table_new(3, 1, TRUE);
-	gtk_table_set_row_spacings(GTK_TABLE(table), PREF_PAD_GAP);
+	table = gq_table_new(3, 1, TRUE);
+	gq_table_set_row_spacings(table, PREF_PAD_GAP);
 	gtk_box_pack_start(GTK_BOX(bd->group_box), table, TRUE, TRUE, 0);
 	gtk_widget_show(table);
 
 	/* keyword entry */
 
-	box = gtk_vbox_new(FALSE, 0);
-	gtk_table_attach(GTK_TABLE(table), box, 0, 1, 0, 2,
+	box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+	gq_table_attach(table, box, 0, 1, 0, 2,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(box);
 
 	label = pref_label_new(box, _("Keywords:"));
-	gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+	gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 	pref_label_bold(label, TRUE, FALSE);
 
 	hbox = pref_box_new(box, TRUE, GTK_ORIENTATION_HORIZONTAL, PREF_PAD_GAP);
@@ -1087,13 +1088,13 @@ GtkWidget *bar_info_new(const gchar *path, gint metadata_only, GtkWidget *boundi
 
 	/* comment entry */
 
-	box = gtk_vbox_new(FALSE, 0);
-	gtk_table_attach(GTK_TABLE(table), box, 0, 1, 2, 3,
+	box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+	gq_table_attach(table, box, 0, 1, 2, 3,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(box);
 
 	label = pref_label_new(box, _("Comment:"));
-	gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+	gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 	pref_label_bold(label, TRUE, FALSE);
 
 	scrolled = gtk_scrolled_window_new(NULL, NULL);

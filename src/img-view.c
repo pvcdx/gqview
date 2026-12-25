@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "img-view.h"
 
 #include "collect.h"
@@ -33,6 +34,7 @@
 #include "ui_menu.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 typedef struct _ViewWindow ViewWindow;
@@ -311,16 +313,6 @@ static void view_step_to_end(ViewWindow *vw, gint last)
  *-----------------------------------------------------------------------------
  */
 
-static void view_window_menu_pos_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	ViewWindow *vw = data;
-	ImageWindow *imd;
-
-	imd = view_window_active_image(vw);
-	gdk_window_get_origin(imd->pr->window, x, y);
-	popup_menu_position_clamp(menu, x, y, 0);
-}
-
 static gint view_window_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpointer data)
 {
 	ViewWindow *vw = data;
@@ -575,8 +567,7 @@ static gint view_window_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpoi
 			case GDK_Menu:
 			case GDK_F10:
 				menu = view_popup_menu(vw);
-				gtk_menu_popup(GTK_MENU(menu), NULL, NULL,
-					       view_window_menu_pos_cb, vw, 0, GDK_CURRENT_TIME);
+				popup_menu_at_widget(menu, view_window_active_image(vw)->pr, TRUE);
 				break;
 			default:
 				stop_signal = FALSE;
@@ -609,7 +600,7 @@ static void button_cb(ImageWindow *imd, gint button, guint32 time,
 			break;
 		case 3:
 			menu = view_popup_menu(vw);
-			gtk_menu_popup (GTK_MENU(menu), NULL, NULL, NULL, NULL, 3, time);
+			gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 			break;
 		default:
 			break;
@@ -852,7 +843,6 @@ static ViewWindow *real_view_window_new(const gchar *path, GList *list, Collecti
 
 	gtk_window_set_resizable(GTK_WINDOW(vw->window), TRUE);
 	gtk_window_set_title (GTK_WINDOW(vw->window), "GQview");
-        gtk_window_set_wmclass(GTK_WINDOW(vw->window), "view", "GQview");
         gtk_container_set_border_width(GTK_CONTAINER(vw->window), 0);
 
 	window_set_icon(vw->window, PIXBUF_INLINE_ICON_VIEW, NULL);
@@ -916,8 +906,8 @@ static ViewWindow *real_view_window_new(const gchar *path, GList *list, Collecti
 		}
 	if (limit_window_size)
 		{
-		gint mw = gdk_screen_width() * max_window_size / 100;
-		gint mh = gdk_screen_height() * max_window_size / 100;
+		gint mw = gq_screen_width() * max_window_size / 100;
+		gint mh = gq_screen_height() * max_window_size / 100;
 
 		if (w > mw) w = mw;
 		if (h > mh) h = mh;
@@ -1119,15 +1109,6 @@ static void view_info_cb(GtkWidget *widget, gpointer data)
 	info_window_new(image_get_path(imd), NULL);
 }
 
-static void view_wallpaper_cb(GtkWidget *widget, gpointer data)
-{
-	ViewWindow *vw = data;
-	ImageWindow *imd;
-
-	imd = view_window_active_image(vw);
-	image_to_root_window(imd, (image_zoom_get(imd) == 0.0));
-}
-
 static void view_zoom_in_cb(GtkWidget *widget, gpointer data)
 {
 	ViewWindow *vw = data;
@@ -1241,8 +1222,6 @@ static GtkWidget *view_popup_menu(ViewWindow *vw)
 	menu_item_add_divider(menu);
 
 	item = submenu_add_edit(menu, NULL, G_CALLBACK(view_edit_cb), vw);
-	menu_item_add_divider(item);
-	menu_item_add(item, _("Set as _wallpaper"), G_CALLBACK(view_wallpaper_cb), vw);
 
 	submenu_add_alter(menu, G_CALLBACK(view_alter_cb), vw);
 
@@ -1447,7 +1426,7 @@ static void view_window_get_dnd_data(GtkWidget *widget, GdkDragContext *context,
 			{
 			GList *work;
 
-			list = uri_list_from_text((gchar *)selection_data->data, TRUE);
+			list = uri_list_from_text((gchar *)gtk_selection_data_get_data(selection_data), TRUE);
 
 			work = list;
 			while (work)
@@ -1456,7 +1435,7 @@ static void view_window_get_dnd_data(GtkWidget *widget, GdkDragContext *context,
 					{
 					GtkWidget *menu;
 					menu = view_confirm_dir_list(vw, list);
-					gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, 0, time);
+					popup_menu_at_pointer(menu, vw->imd->pr);
 					return;
 					}
 				work = work->next;
@@ -1469,7 +1448,7 @@ static void view_window_get_dnd_data(GtkWidget *widget, GdkDragContext *context,
 			}
 		else
 			{
-			source = collection_from_dnd_data((gchar *)selection_data->data, &list, &info_list);
+			source = collection_from_dnd_data((gchar *)gtk_selection_data_get_data(selection_data), &list, &info_list);
 			}
 
 		if (list)
@@ -1535,14 +1514,14 @@ static void view_window_set_dnd_data(GtkWidget *widget, GdkDragContext *context,
 		g_list_free(list);
 		if (text)
 			{
-			gtk_selection_data_set (selection_data, selection_data->target,
+			gtk_selection_data_set (selection_data, gtk_selection_data_get_target(selection_data),
 						8, (guchar *)text, len);
 			g_free(text);
 			}
 		}
 	else
 		{
-		gtk_selection_data_set (selection_data, selection_data->target,
+		gtk_selection_data_set (selection_data, gtk_selection_data_get_target(selection_data),
 					8, NULL, 0);
 		}
 }

@@ -12,6 +12,7 @@
 #ifdef HAVE_CONFIG_H
 #  include "config.h"
 #endif
+#include "gtk3compat.h"
 #include "intl.h"
 
 #include <stdio.h>
@@ -21,6 +22,7 @@
 #include <gtk/gtk.h>
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 #include "ui_utildlg.h"
 
@@ -59,7 +61,7 @@ static gint generic_dialog_default_key_press_cb(GtkWidget *widget, GdkEventKey *
 {
 	GenericDialog *gd = data;
 
-	if (event->keyval == GDK_Return && GTK_WIDGET_HAS_FOCUS(widget)
+	if (event->keyval == GDK_Return && gtk_widget_has_focus(widget)
 	    && gd->default_cb)
 		{
 		gint auto_close;
@@ -143,7 +145,7 @@ GtkWidget *generic_dialog_add_button(GenericDialog *gd, const gchar *stock_id, c
 	button = pref_button_new(NULL, stock_id, text, FALSE,
 				 G_CALLBACK(generic_dialog_click_cb), gd);
 
-	GTK_WIDGET_SET_FLAGS (button, GTK_CAN_DEFAULT);
+	gtk_widget_set_can_default(button, TRUE);
 	g_object_set_data(G_OBJECT(button), "dialog_function", func_cb);
 
 	gtk_container_add(GTK_CONTAINER(gd->hbox), button);
@@ -180,8 +182,8 @@ GtkWidget *generic_dialog_add_message(GenericDialog *gd, const gchar *icon_stock
 		{
 		GtkWidget *image;
 
-		image = gtk_image_new_from_stock(icon_stock_id, GTK_ICON_SIZE_DIALOG);
-		gtk_misc_set_alignment(GTK_MISC(image), 0.5, 0.0);
+		image = gq_image_new_from_stock(icon_stock_id, GTK_ICON_SIZE_DIALOG);
+		gtk_widget_set_halign(image, GTK_ALIGN_CENTER); gtk_widget_set_valign(image, GTK_ALIGN_START);
 		gtk_box_pack_start(GTK_BOX(hbox), image, FALSE, FALSE, 0);
 		gtk_widget_show(image);
 		}
@@ -191,12 +193,12 @@ GtkWidget *generic_dialog_add_message(GenericDialog *gd, const gchar *icon_stock
 		{
 		label = pref_label_new(vbox, heading);
 		pref_label_bold(label, TRUE, TRUE);
-		gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+		gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 		}
 	if (text)
 		{
 		label = pref_label_new(vbox, text);
-		gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+		gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 		gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
 		}
 
@@ -217,7 +219,6 @@ static void generic_dialog_setup(GenericDialog *gd,
 
 	gd->dialog = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_window_set_type_hint(GTK_WINDOW(gd->dialog), GDK_WINDOW_TYPE_HINT_DIALOG);
-	gtk_window_set_wmclass(GTK_WINDOW(gd->dialog), wmsubclass, wmclass);
 	if (parent)
 		{
 		GtkWindow *window = NULL;
@@ -231,7 +232,7 @@ static void generic_dialog_setup(GenericDialog *gd,
 			GtkWidget *top;
 
 			top = gtk_widget_get_toplevel(parent);
-			if (GTK_IS_WINDOW(top) && GTK_WIDGET_TOPLEVEL(top)) window = GTK_WINDOW(top);
+			if (GTK_IS_WINDOW(top) && gtk_widget_is_toplevel(top)) window = GTK_WINDOW(top);
 			}
 
 		if (window) gtk_window_set_transient_for(GTK_WINDOW(gd->dialog), window);
@@ -246,15 +247,15 @@ static void generic_dialog_setup(GenericDialog *gd,
 	gtk_window_set_title(GTK_WINDOW (gd->dialog), title);
 	gtk_container_set_border_width(GTK_CONTAINER(gd->dialog), PREF_PAD_BORDER);
 
-	vbox = gtk_vbox_new(FALSE, PREF_PAD_BUTTON_SPACE);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_BUTTON_SPACE);
 	gtk_container_add(GTK_CONTAINER(gd->dialog), vbox);
 	gtk_widget_show(vbox);
 
-	gd->vbox = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	gd->vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 	gtk_box_pack_start(GTK_BOX(vbox), gd->vbox, TRUE, TRUE, 0);
 	gtk_widget_show(gd->vbox);
 
-	gd->hbox = gtk_hbutton_box_new();
+	gd->hbox = gtk_button_box_new(GTK_ORIENTATION_HORIZONTAL);
 	gtk_button_box_set_layout(GTK_BUTTON_BOX(gd->hbox), GTK_BUTTONBOX_END);
 	gtk_box_set_spacing(GTK_BOX(gd->hbox), PREF_PAD_BUTTON_GAP);
 	gtk_box_pack_start(GTK_BOX(vbox), gd->hbox, FALSE, FALSE, 0);

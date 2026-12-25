@@ -58,6 +58,8 @@ static gint canon_cr2_tiff_entry(unsigned char *data, const guint len, guint off
 	type = exif_byte_get_int16(data + offset + EXIF_TIFD_OFFSET_FORMAT, bo);
 	count = exif_byte_get_int32(data + offset + EXIF_TIFD_OFFSET_COUNT, bo);
 
+	if (type >= EXIF_FORMAT_COUNT) return FALSE;
+
 	/* tag 0x0103 contains the compression type for this segment's image data */
 	if (tag == 0x0103)
 		{
@@ -79,7 +81,7 @@ static gint canon_cr2_tiff_entry(unsigned char *data, const guint len, guint off
 	jpeg_start = exif_byte_get_int32(data + offset + EXIF_TIFD_OFFSET_DATA, bo);
 
 	/* verify this is jpeg data */
-	if (len < jpeg_start + 4 ||
+	if (!exif_range_ok(len, jpeg_start, 4) ||
 	    memcmp(data + jpeg_start, "\xff\xd8", 2) != 0)
 		{
 		return FALSE;
@@ -96,11 +98,11 @@ static gint canon_cr2_tiff_table(unsigned char *data, const guint len, guint off
 	guint count;
 	guint i;
 
-	if (len < offset + 2) return 0;
+	if (!exif_range_ok(len, offset, 2)) return 0;
 
 	count = exif_byte_get_int16(data + offset, bo);
 	offset += 2;
-	if (len < offset + count * EXIF_TIFD_SIZE + 4) return 0;
+	if (!exif_range_ok(len, offset, count * EXIF_TIFD_SIZE + 4)) return 0;
 
 	for (i = 0; i < count; i++)
 		{
@@ -179,15 +181,16 @@ gint format_canon_raw_crw(unsigned char *data, const guint len,
 	offset = len - 4;
 	data_length = exif_byte_get_int32(data + offset, CRW_BYTE_ORDER);
 
+	if (!exif_range_ok(len, block_offset, data_length)) return FALSE;
 	offset = block_offset + data_length;
-	if (len < offset + 2) return FALSE;
+	if (!exif_range_ok(len, offset, 2)) return FALSE;
 
 	/* number of directory entries for this block is in
 	 * the next two bytes after the data for this block.
 	 */
 	count = exif_byte_get_int16(data + offset, CRW_BYTE_ORDER);
 	offset += 2;
-	if (len < offset + count * CRW_DIR_ENTRY_SIZE + 4) return FALSE;
+	if (!exif_range_ok(len, offset, count * CRW_DIR_ENTRY_SIZE + 4)) return FALSE;
 
 	/* walk the directory entries looking for type jpeg (tag 0x2007),
 	 * for reference, other tags are 0x2005 for raw and 0x300a for photo info:
@@ -215,8 +218,9 @@ gint format_canon_raw_crw(unsigned char *data, const guint len,
 			{
 			guint jpeg_offset;
 
+			if (!exif_range_ok(len, block_offset, record_offset)) return FALSE;
 			jpeg_offset = block_offset + record_offset;
-		 	if (len < jpeg_offset + record_length ||
+			if (!exif_range_ok(len, jpeg_offset, record_length) ||
 			    record_length < 4 ||
 			    memcmp(data + jpeg_offset, "\xff\xd8\xff\xdb", 4) != 0)
 				{

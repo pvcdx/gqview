@@ -191,7 +191,10 @@ struct _CollectTable
 	gint tip_delay_id;
 	CollectInfo *tip_info;
 
-	GdkWindow *marker_window;
+	GdkPixbuf *marker_pixbuf;	/* drag-reorder insertion marker */
+	gint marker_x;
+	gint marker_y;
+	gboolean marker_show;
 	CollectInfo *marker_info;
 
 	GtkWidget *status_label;
@@ -332,8 +335,9 @@ struct _LayoutWindow
 
 	/* menus, path selector */
 
-	GtkActionGroup *action_group;
-	GtkUIManager *ui_manager;
+	GtkAccelGroup *accel_group;	/* menu accelerators (replaces GtkUIManager) */
+	GtkWidget *menu_bar;		/* programmatically-built menubar */
+	GHashTable *menu_items;		/* action-name -> GtkWidget* (for state sync) */
 
 	GtkWidget *path_entry;
 

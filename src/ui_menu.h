@@ -35,6 +35,15 @@ GtkWidget *menu_item_add_simple(GtkWidget *menu, const gchar *label,
 
 GtkWidget *popup_menu_short_lived(void);
 
+/* Pop up a menu for the current event. Mouse events place it at the pointer,
+ * as does a drop (which has no usable event); widget is the one it belongs to.
+ */
+void popup_menu_at_pointer(GtkWidget *menu, GtkWidget *widget);
+/* for keyboard use: below widget, or at its top left corner when inside is set */
+void popup_menu_at_widget(GtkWidget *menu, GtkWidget *widget, gint inside);
+/* for keyboard use: below a tree view cell, tpath may be NULL */
+void popup_menu_at_cell(GtkWidget *menu, GtkTreeView *view, GtkTreePath *tpath, gint column);
+
 /* clamp a menu's position to within the screen
  * if menu will attempt to stay out of region y to y+height
  */

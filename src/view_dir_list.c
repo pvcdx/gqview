@@ -10,6 +10,7 @@
  */
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "view_dir_list.h"
 
 #include "dnd.h"
@@ -25,6 +26,7 @@
 #include "ui_tree_edit.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 #define VDLIST_PAD 4
@@ -490,7 +492,7 @@ static void vdlist_dnd_get(GtkWidget *widget, GdkDragContext *context,
 		}
 	if (text)
 		{
-		gtk_selection_data_set (selection_data, selection_data->target,
+		gtk_selection_data_set (selection_data, gtk_selection_data_get_target(selection_data),
 				8, (guchar *)text, length);
 		g_free(text);
 		}
@@ -510,7 +512,7 @@ static void vdlist_dnd_end(GtkWidget *widget, GdkDragContext *context, gpointer 
 
 	vdlist_color_set(vdl, vdl->click_fd, FALSE);
 
-	if (context->action == GDK_ACTION_MOVE)
+	if (gdk_drag_context_get_selected_action(context) == GDK_ACTION_MOVE)
 		{
 		vdlist_refresh(vdl);
 		}
@@ -547,14 +549,14 @@ static void vdlist_dnd_drop_receive(GtkWidget *widget,
 		GList *list;
 		gint active;
 
-		list = uri_list_from_text((gchar *)selection_data->data, TRUE);
+		list = uri_list_from_text((gchar *)gtk_selection_data_get_data(selection_data), TRUE);
 		if (!list) return;
 
 		active = access_file(fd->path, W_OK | X_OK);
 
 		vdlist_color_set(vdl, fd, TRUE);
 		vdl->popup = vdlist_drop_menu(vdl, active);
-		gtk_menu_popup(GTK_MENU(vdl->popup), NULL, NULL, NULL, NULL, 0, time);
+		popup_menu_at_pointer(vdl->popup, widget);
 
 		vdl->drop_fd = fd;
 		vdl->drop_list = list;
@@ -593,7 +595,7 @@ static void vdlist_scroll_to_row(ViewDirList *vdl, FileData *fd, gfloat y_align)
 {
 	GtkTreeIter iter;
 
-	if (GTK_WIDGET_REALIZED(vdl->listview) &&
+	if (gtk_widget_get_realized(vdl->listview) &&
 	    vdlist_find_row(vdl, fd, &iter) >= 0)
 		{
 		GtkTreeModel *store;
@@ -605,7 +607,7 @@ static void vdlist_scroll_to_row(ViewDirList *vdl, FileData *fd, gfloat y_align)
 		gtk_tree_view_set_cursor(GTK_TREE_VIEW(vdl->listview), tpath, NULL, FALSE);
 		gtk_tree_path_free(tpath);
 
-		if (!GTK_WIDGET_HAS_FOCUS(vdl->listview)) gtk_widget_grab_focus(vdl->listview);
+		if (!gtk_widget_has_focus(vdl->listview)) gtk_widget_grab_focus(vdl->listview);
 		}
 }
 
@@ -651,9 +653,9 @@ static gint vdlist_auto_scroll_idle_cb(gpointer data)
 		gint x, y;
 		gint w, h;
 
-		window = vdl->listview->window;
-		gdk_window_get_pointer(window, &x, &y, NULL);
-		gdk_drawable_get_size(window, &w, &h);
+		window = gtk_widget_get_window(vdl->listview);
+		gq_window_get_pointer(window, &x, &y, NULL);
+		w = gdk_window_get_width(window); h = gdk_window_get_height(window);
 		if (x >= 0 && x < w && y >= 0 && y < h)
 			{
 			vdlist_drop_update(vdl, x, y);
@@ -690,14 +692,14 @@ static gint vdlist_dnd_drop_motion(GtkWidget *widget, GdkDragContext *context,
 		}
 	else
 		{
-		gdk_drag_status(context, context->suggested_action, time);
+		gdk_drag_status(context, gdk_drag_context_get_suggested_action(context), time);
 		}
 
 	vdlist_drop_update(vdl, x, y);
 
         if (vdl->drop_fd)
 		{
-		GtkAdjustment *adj = gtk_tree_view_get_vadjustment(GTK_TREE_VIEW(vdl->listview));
+		GtkAdjustment *adj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(GTK_TREE_VIEW(vdl->listview)));
 		widget_auto_scroll_start(vdl->listview, adj, -1, -1, vdlist_auto_scroll_notify_cb, vdl);
 		}
 
@@ -881,7 +883,7 @@ gint vdlist_set_path(ViewDirList *vdl, const gchar *path)
 		return ret;
 		}
 
-	if (GTK_WIDGET_REALIZED(vdl->listview))
+	if (gtk_widget_get_realized(vdl->listview))
 		{
 		gtk_tree_view_scroll_to_point(GTK_TREE_VIEW(vdl->listview), 0, 0);
 		}
@@ -897,23 +899,6 @@ void vdlist_refresh(ViewDirList *vdl)
 	vdl->path = NULL;
 	vdlist_set_path(vdl, path);
 	g_free(path);
-}
-
-static void vdlist_menu_position_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	ViewDirList *vdl = data;
-	GtkTreeModel *store;
-	GtkTreeIter iter;
-	GtkTreePath *tpath;
-	gint cw, ch;
-
-	if (vdlist_find_row(vdl, vdl->click_fd, &iter) < 0) return;
-	store = gtk_tree_view_get_model(GTK_TREE_VIEW(vdl->listview));
-	tpath = gtk_tree_model_get_path(store, &iter);
-	tree_view_get_cell_clamped(GTK_TREE_VIEW(vdl->listview), tpath, 0, TRUE, x, y, &cw, &ch);
-	gtk_tree_path_free(tpath);
-	*y += ch;
-	popup_menu_position_clamp(menu, x, y, 0);
 }
 
 static gint vdlist_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer data)
@@ -944,7 +929,13 @@ static gint vdlist_press_key_cb(GtkWidget *widget, GdkEventKey *event, gpointer 
 
 	vdl->popup = vdlist_pop_menu(vdl, vdl->click_fd);
 
-	gtk_menu_popup(GTK_MENU(vdl->popup), NULL, NULL, vdlist_menu_position_cb, vdl, 0, GDK_CURRENT_TIME);
+	{
+			GtkTreePath *tpath;
+
+			gtk_tree_view_get_cursor(GTK_TREE_VIEW(vdl->listview), &tpath, NULL);
+			popup_menu_at_cell(vdl->popup, GTK_TREE_VIEW(vdl->listview), tpath, 0);
+			if (tpath) gtk_tree_path_free(tpath);
+			}
 
 	return TRUE;
 }
@@ -974,8 +965,7 @@ static gint vdlist_press_cb(GtkWidget *widget, GdkEventButton *bevent, gpointer 
 	if (bevent->button == 3)
 		{
 		vdl->popup = vdlist_pop_menu(vdl, vdl->click_fd);
-		gtk_menu_popup(GTK_MENU(vdl->popup), NULL, NULL, NULL, NULL,
-			       bevent->button, bevent->time);
+		gtk_menu_popup_at_pointer(GTK_MENU(vdl->popup), NULL);
 		}
 
 	return TRUE;
@@ -1033,10 +1023,7 @@ static GdkColor *vdlist_color_shifted(GtkWidget *widget)
 
 	if (done != widget)
 		{
-		GtkStyle *style;
-
-		style = gtk_widget_get_style(widget);
-		memcpy(&color, &style->base[GTK_STATE_NORMAL], sizeof(color));
+		gq_widget_theme_color(widget, "theme_base_color", &color);
 		shift_color(&color, -1, 0);
 		done = widget;
 		}

@@ -12,6 +12,7 @@
 #ifdef HAVE_CONFIG_H
 #  include "config.h"
 #endif
+#include "gtk3compat.h"
 #include "intl.h"
 
 #include <stdio.h>
@@ -164,7 +165,7 @@ void help_window_set_key(GtkWidget *window, const gchar *key)
 	text = g_object_get_data(G_OBJECT(window), "text_widget");
 	if (!text) return;
 
-	gdk_window_raise(window->window);
+	gdk_window_raise(gtk_widget_get_window(window));
 
 	if (key) help_window_scroll(text, key);
 }
@@ -178,7 +179,7 @@ void help_window_set_file(GtkWidget *window, const gchar *path, const gchar *key
 	text = g_object_get_data(G_OBJECT(window), "text_widget");
 	if (!text) return;
 
-	gdk_window_raise(window->window);
+	gdk_window_raise(gtk_widget_get_window(window));
 
 	help_window_load_text(text, path);
 	help_window_scroll(text, key);
@@ -203,7 +204,6 @@ GtkWidget *help_window_new(const gchar *title,
 #if 0
 	gtk_container_set_border_width(GTK_CONTAINER(window), PREF_PAD_BORDER);
 #endif
-	gtk_window_set_wmclass(GTK_WINDOW(window), subclass, wmclass);
 
 	gtk_window_set_default_size(GTK_WINDOW(window), HELP_WINDOW_WIDTH, HELP_WINDOW_HEIGHT);
 
@@ -212,7 +212,7 @@ GtkWidget *help_window_new(const gchar *title,
 	g_signal_connect(G_OBJECT(window), "delete_event",
 			 G_CALLBACK(help_window_delete_cb), NULL);
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_add(GTK_CONTAINER(window), vbox);
 	gtk_widget_show(vbox);
 
@@ -220,7 +220,7 @@ GtkWidget *help_window_new(const gchar *title,
 
 	/* text window */
 
-	hbox = gtk_hbox_new(FALSE, 0);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_box_pack_start(GTK_BOX(vbox), hbox, TRUE, TRUE, 0);
 	gtk_widget_show(hbox);
 
@@ -240,17 +240,17 @@ GtkWidget *help_window_new(const gchar *title,
 	gtk_text_buffer_create_tag(buffer, "monospace",
 				   "family", "monospace", NULL);
 
-	hbox = gtk_hbutton_box_new();
+	hbox = gtk_button_box_new(GTK_ORIENTATION_HORIZONTAL);
 	gtk_container_set_border_width(GTK_CONTAINER(hbox), PREF_PAD_BORDER);
 	gtk_button_box_set_layout(GTK_BUTTON_BOX(hbox), GTK_BUTTONBOX_END);
 	gtk_box_pack_end(GTK_BOX(vbox), hbox, FALSE, FALSE, 0);
 	gtk_widget_show(hbox);
 
-	button = gtk_button_new_from_stock(GTK_STOCK_CLOSE);
+	button = gq_button_new_from_stock(GTK_STOCK_CLOSE);
 	g_signal_connect(G_OBJECT (button), "clicked",
 			 G_CALLBACK(help_window_close), window);
 	gtk_container_add(GTK_CONTAINER(hbox), button);
-	GTK_WIDGET_SET_FLAGS(button, GTK_CAN_DEFAULT);
+	gtk_widget_set_can_default(button, TRUE);
 	gtk_widget_grab_default(button);
 	gtk_widget_show(button);
 

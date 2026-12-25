@@ -172,7 +172,7 @@ static GtkWidget *layout_tool_setup(LayoutWindow *lw)
 	GtkWidget *menu_bar;
 	GtkWidget *tabcomp;
 
-	box = gtk_vbox_new(FALSE, 0);
+	box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 
 	menu_bar = layout_actions_menu_bar(lw);
 	gtk_box_pack_start(GTK_BOX(box), menu_bar, FALSE, FALSE, 0);
@@ -188,7 +188,9 @@ static GtkWidget *layout_tool_setup(LayoutWindow *lw)
 	gtk_box_pack_start(GTK_BOX(box), tabcomp, FALSE, FALSE, 0);
 	gtk_widget_show(tabcomp);
 
-	g_signal_connect(G_OBJECT(lw->path_entry->parent), "changed",
+	/* GTK3: the GTK2 parent GtkCombo is gone; connect to the GtkComboBox itself
+	 * so the callback's gtk_combo_box_get_active() guard still works. */
+	g_signal_connect(G_OBJECT(tab_completion_get_combo(lw->path_entry)), "changed",
 			 G_CALLBACK(layout_path_entry_changed_cb), lw);
 
 	if (lw->tree_view)
@@ -247,15 +249,13 @@ static void layout_sort_menu_ascend_cb(GtkWidget *widget, gpointer data)
 static void layout_sort_menu_hide_cb(GtkWidget *widget, gpointer data)
 {
 	/* destroy the menu */
-	gtk_widget_unref(GTK_WIDGET(widget));
+	g_object_unref(GTK_WIDGET(widget));
 }
 
 static void layout_sort_button_press_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
 	GtkWidget *menu;
-	GdkEvent *event;
-	guint32 etime;
 
 	menu = submenu_add_sort(NULL, G_CALLBACK(layout_sort_menu_cb), lw, FALSE, FALSE, TRUE, lw->sort_method);
 
@@ -263,7 +263,7 @@ static void layout_sort_button_press_cb(GtkWidget *widget, gpointer data)
 #ifdef GTK_OBJECT_FLOATING
 	/* GTK+ < 2.10 */
 	g_object_ref(G_OBJECT(menu));
-	gtk_object_sink(GTK_OBJECT(menu));
+	g_object_ref_sink(G_OBJECT(menu));
 #else
 	/* GTK+ >= 2.10 */
 	g_object_ref_sink(G_OBJECT(menu));
@@ -276,18 +276,7 @@ static void layout_sort_button_press_cb(GtkWidget *widget, gpointer data)
 	g_signal_connect(G_OBJECT(menu), "selection_done",
 			 G_CALLBACK(layout_sort_menu_hide_cb), NULL);
 
-	event = gtk_get_current_event();
-	if (event)
-		{
-		etime = gdk_event_get_time(event);
-		gdk_event_free(event);
-		}
-	else
-		{
-		etime = 0;
-		}
-
-	gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, 0, etime);
+	gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 }
 
 static GtkWidget *layout_sort_button(LayoutWindow *lw)
@@ -463,7 +452,7 @@ static void layout_color_button_press_cb(GtkWidget *widget, gpointer data)
 	g_object_set_data(G_OBJECT(item), COLOR_MENU_KEY, GINT_TO_POINTER(1));
 	gtk_widget_set_sensitive(item, active && color_profile_screen_file);
 
-	gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, 0, GDK_CURRENT_TIME);
+	gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 }
 
 static GtkWidget *layout_color_button(LayoutWindow *lw)
@@ -473,7 +462,7 @@ static GtkWidget *layout_color_button(LayoutWindow *lw)
 	gint enable;
 
 	button = gtk_button_new();
-	image = gtk_image_new_from_stock(GTK_STOCK_SELECT_COLOR, GTK_ICON_SIZE_MENU);
+	image = gq_image_new_from_stock(GTK_STOCK_SELECT_COLOR, GTK_ICON_SIZE_MENU);
 	gtk_container_add(GTK_CONTAINER(button), image);
 	gtk_widget_show(image);
 	g_signal_connect(G_OBJECT(button), "clicked",
@@ -649,18 +638,18 @@ static void layout_status_setup(LayoutWindow *lw, GtkWidget *box, gint small_for
 
 	if (small_format)
 		{
-		lw->info_box = gtk_vbox_new(FALSE, 0);
+		lw->info_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 		}
 	else
 		{
-		lw->info_box = gtk_hbox_new(FALSE, 0);
+		lw->info_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 		}
 	gtk_box_pack_end(GTK_BOX(box), lw->info_box, FALSE, FALSE, 0);
 	gtk_widget_show(lw->info_box);
 
 	if (small_format)
 		{
-		hbox = gtk_hbox_new(FALSE, 0);
+		hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 		gtk_box_pack_start(GTK_BOX(lw->info_box), hbox, FALSE, FALSE, 0);
 		gtk_widget_show(hbox);
 		}
@@ -686,7 +675,7 @@ static void layout_status_setup(LayoutWindow *lw, GtkWidget *box, gint small_for
 
 	if (small_format)
 		{
-		hbox = gtk_hbox_new(FALSE, 0);
+		hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 		gtk_box_pack_start(GTK_BOX(lw->info_box), hbox, FALSE, FALSE, 0);
 		gtk_widget_show(hbox);
 		}
@@ -1057,7 +1046,7 @@ void layout_sort_set(LayoutWindow *lw, SortType type, gint ascend)
 	lw->sort_method = type;
 	lw->sort_ascend = ascend;
 
-	if (lw->info_sort) gtk_label_set_text(GTK_LABEL(GTK_BIN(lw->info_sort)->child),
+	if (lw->info_sort) gtk_label_set_text(GTK_LABEL(gtk_bin_get_child(GTK_BIN(lw->info_sort))),
 					      sort_type_get_text(type));
 	layout_list_sync_sort(lw);
 }
@@ -1076,8 +1065,8 @@ gint layout_geometry_get(LayoutWindow *lw, gint *x, gint *y, gint *w, gint *h)
 {
 	if (!layout_valid(&lw)) return FALSE;
 
-	gdk_window_get_root_origin(lw->window->window, x, y);
-	gdk_drawable_get_size(lw->window->window, w, h);
+	gdk_window_get_root_origin(gtk_widget_get_window(lw->window), x, y);
+	*w = gdk_window_get_width(gtk_widget_get_window(lw->window)); *h = gdk_window_get_height(gtk_widget_get_window(lw->window));
 
 	return TRUE;
 }
@@ -1086,18 +1075,24 @@ gint layout_geometry_get_dividers(LayoutWindow *lw, gint *h, gint *v)
 {
 	if (!layout_valid(&lw)) return FALSE;
 
-	if (lw->h_pane && GTK_PANED(lw->h_pane)->child1->allocation.x >= 0)
+	GtkAllocation h_alloc = { -1, -1, 0, 0 };
+	GtkAllocation v_alloc = { -1, -1, 0, 0 };
+
+	if (lw->h_pane) gtk_widget_get_allocation(gtk_paned_get_child1(GTK_PANED(lw->h_pane)), &h_alloc);
+	if (lw->v_pane) gtk_widget_get_allocation(gtk_paned_get_child1(GTK_PANED(lw->v_pane)), &v_alloc);
+
+	if (lw->h_pane && h_alloc.x >= 0)
 		{
-		*h = GTK_PANED(lw->h_pane)->child1->allocation.width;
+		*h = h_alloc.width;
 		}
 	else if (h != &lw->div_h)
 		{
 		*h = lw->div_h;
 		}
 
-	if (lw->v_pane && GTK_PANED(lw->v_pane)->child1->allocation.x >= 0)
+	if (lw->v_pane && v_alloc.x >= 0)
 		{
-		*v = GTK_PANED(lw->v_pane)->child1->allocation.height;
+		*v = v_alloc.height;
 		}
 	else if (v != &lw->div_v)
 		{
@@ -1193,7 +1188,7 @@ gint layout_geometry_get_tools(LayoutWindow *lw, gint *x, gint *y, gint *w, gint
 {
 	if (!layout_valid(&lw)) return FALSE;
 
-	if (!lw->tools || !GTK_WIDGET_VISIBLE(lw->tools))
+	if (!lw->tools || !gtk_widget_get_visible(lw->tools))
 		{
 		/* use the stored values (sort of breaks success return value) */
 
@@ -1202,17 +1197,21 @@ gint layout_geometry_get_tools(LayoutWindow *lw, gint *x, gint *y, gint *w, gint
 		return FALSE;
 		}
 
-	gdk_window_get_root_origin(lw->tools->window, x, y);
-	gdk_drawable_get_size(lw->tools->window, w, h);
+	gdk_window_get_root_origin(gtk_widget_get_window(lw->tools), x, y);
+	*w = gdk_window_get_width(gtk_widget_get_window(lw->tools)); *h = gdk_window_get_height(gtk_widget_get_window(lw->tools));
 
-	if (GTK_IS_VPANED(lw->tools_pane))
+	{
+	GtkAllocation child_alloc;
+	gtk_widget_get_allocation(gtk_paned_get_child1(GTK_PANED(lw->tools_pane)), &child_alloc);
+	if (GQ_IS_VPANED(lw->tools_pane))
 		{
-		*divider_pos = GTK_PANED(lw->tools_pane)->child1->allocation.height;
+		*divider_pos = child_alloc.height;
 		}
 	else
 		{
-		*divider_pos = GTK_PANED(lw->tools_pane)->child1->allocation.width;
+		*divider_pos = child_alloc.width;
 		}
+	}
 
 	return TRUE;
 }
@@ -1229,7 +1228,7 @@ static void layout_tools_hide(LayoutWindow *lw, gint hide)
 
 	if (hide)
 		{
-		if (GTK_WIDGET_VISIBLE(lw->tools))
+		if (gtk_widget_get_visible(lw->tools))
 			{
 			layout_tools_geometry_sync(lw);
 			gtk_widget_hide(lw->tools);
@@ -1237,7 +1236,7 @@ static void layout_tools_hide(LayoutWindow *lw, gint hide)
 		}
 	else
 		{
-		if (!GTK_WIDGET_VISIBLE(lw->tools))
+		if (!gtk_widget_get_visible(lw->tools))
 			{
 			gtk_widget_show(lw->tools);
 			if (lw->vfi) vficon_refresh(lw->vfi);
@@ -1302,7 +1301,6 @@ static void layout_tools_setup(LayoutWindow *lw, GtkWidget *tools, GtkWidget *fi
 
 	        gtk_window_set_resizable(GTK_WINDOW(lw->tools), TRUE);
         	gtk_window_set_title(GTK_WINDOW(lw->tools), _("GQview Tools"));
-        	gtk_window_set_wmclass(GTK_WINDOW(lw->tools), "tools", "GQview");
         	gtk_container_set_border_width(GTK_CONTAINER(lw->tools), 0);
 
 		window_set_icon(lw->tools, PIXBUF_INLINE_ICON_TOOLS, NULL);
@@ -1313,12 +1311,12 @@ static void layout_tools_setup(LayoutWindow *lw, GtkWidget *tools, GtkWidget *fi
 		{
 		layout_tools_geometry_sync(lw);
 		/* dump the contents */
-		gtk_widget_destroy(GTK_BIN(lw->tools)->child);
+		gtk_widget_destroy(gtk_bin_get_child(GTK_BIN(lw->tools)));
 		}
 
 	layout_actions_add_window(lw, lw->tools);
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_add(GTK_CONTAINER(lw->tools), vbox);
 	gtk_widget_show(vbox);
 
@@ -1326,11 +1324,11 @@ static void layout_tools_setup(LayoutWindow *lw, GtkWidget *tools, GtkWidget *fi
 
 	if (vertical)
 		{
-		lw->tools_pane = gtk_vpaned_new();
+		lw->tools_pane = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
 		}
 	else
 		{
-		lw->tools_pane = gtk_hpaned_new();
+		lw->tools_pane = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
 		}
 	gtk_box_pack_start(GTK_BOX(vbox), lw->tools_pane, TRUE, TRUE, 0);
 	gtk_widget_show(lw->tools_pane);
@@ -1446,7 +1444,7 @@ static void layout_grid_setup(LayoutWindow *lw)
 	layout_actions_setup(lw);
 	layout_actions_add_window(lw, lw->window);
 
-	lw->group_box = gtk_vbox_new(FALSE, 0);
+	lw->group_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_box_pack_start(GTK_BOX(lw->main_box), lw->group_box, TRUE, TRUE, 0);
 	gtk_widget_show(lw->group_box);
 
@@ -1481,9 +1479,9 @@ static void layout_grid_setup(LayoutWindow *lw)
 
 	layout_grid_compute(lw, image, tools, files, &w1, &w2, &w3);
 
-	v = lw->v_pane = gtk_vpaned_new();
+	v = lw->v_pane = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
 
-	h = lw->h_pane = gtk_hpaned_new();
+	h = lw->h_pane = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
 
 	if (!layout_location_vertical(priority_location))
 		{
@@ -1573,8 +1571,8 @@ void layout_style_set(LayoutWindow *lw, gint style, const gchar *order)
 	/* clear it all */
 
 	gtk_widget_hide(old_image->widget);
-	gtk_widget_ref(old_image->widget);
-	gtk_container_remove(GTK_CONTAINER(old_image->widget->parent), old_image->widget);
+	g_object_ref(old_image->widget);
+	gtk_container_remove(GTK_CONTAINER(gtk_widget_get_parent(old_image->widget)), old_image->widget);
 
 	lw->h_pane = NULL;
 	lw->v_pane = NULL;
@@ -1598,9 +1596,11 @@ void layout_style_set(LayoutWindow *lw, gint style, const gchar *order)
 	lw->info_details = NULL;
 	lw->info_zoom = NULL;
 
-	if (lw->ui_manager) g_object_unref(lw->ui_manager);
-	lw->ui_manager = NULL;
-	lw->action_group = NULL;
+	if (lw->accel_group) g_object_unref(lw->accel_group);
+	lw->accel_group = NULL;
+	if (lw->menu_items) g_hash_table_destroy(lw->menu_items);
+	lw->menu_items = NULL;
+	lw->menu_bar = NULL;
 
 	gtk_container_remove(GTK_CONTAINER(lw->main_box), lw->group_box);
 	lw->group_box = NULL;
@@ -1629,7 +1629,7 @@ void layout_style_set(LayoutWindow *lw, gint style, const gchar *order)
 
 	/* clean up */
 
-	gtk_widget_unref(old_image->widget);
+	g_object_unref(old_image->widget);
 	g_free(path);
 }
 
@@ -1740,11 +1740,11 @@ void layout_toolbar_toggle(LayoutWindow *lw)
 
 	if (lw->toolbar_hidden)
 		{
-		if (GTK_WIDGET_VISIBLE(lw->toolbar)) gtk_widget_hide(lw->toolbar);
+		if (gtk_widget_get_visible(lw->toolbar)) gtk_widget_hide(lw->toolbar);
 		}
 	else
 		{
-		if (!GTK_WIDGET_VISIBLE(lw->toolbar)) gtk_widget_show(lw->toolbar);
+		if (!gtk_widget_get_visible(lw->toolbar)) gtk_widget_show(lw->toolbar);
 		}
 }
 
@@ -1806,6 +1806,61 @@ LayoutWindow *layout_new(const gchar *path, gint popped, gint hidden)
 	return layout_new_with_geometry(path, popped, hidden, NULL);
 }
 
+/* Parse an X geometry string "[=][<w>x<h>][{+-}<x>{+-}<y>]" and apply it.
+ * Replaces gtk_window_parse_geometry(), which is deprecated in GTK3. */
+static gboolean layout_parse_geometry(GtkWindow *window, const gchar *geometry)
+{
+	const gchar *p = geometry;
+	gchar *end;
+	gint w = 0, h = 0, x = 0, y = 0;
+	gboolean have_size = FALSE;
+	gboolean have_pos = FALSE;
+	gboolean x_neg = FALSE, y_neg = FALSE;
+
+	if (!geometry || !*geometry) return FALSE;
+	if (*p == '=') p++;
+
+	if (g_ascii_isdigit(*p))
+		{
+		w = (gint)g_ascii_strtoll(p, &end, 10);
+		if (end == p || (*end != 'x' && *end != 'X')) return FALSE;
+		p = end + 1;
+		h = (gint)g_ascii_strtoll(p, &end, 10);
+		if (end == p) return FALSE;
+		p = end;
+		have_size = TRUE;
+		}
+
+	if (*p == '+' || *p == '-')
+		{
+		x_neg = (*p == '-');
+		p++;
+		x = (gint)g_ascii_strtoll(p, &end, 10);
+		if (end == p) return FALSE;
+		p = end;
+		if (*p != '+' && *p != '-') return FALSE;
+		y_neg = (*p == '-');
+		p++;
+		y = (gint)g_ascii_strtoll(p, &end, 10);
+		if (end == p) return FALSE;
+		p = end;
+		have_pos = TRUE;
+		}
+
+	if (*p != '\0' || (!have_size && !have_pos)) return FALSE;
+
+	if (have_size) gtk_window_set_default_size(window, w, h);
+
+	if (have_pos)
+		{
+		if (x_neg) x = gq_screen_width() - w - x;
+		if (y_neg) y = gq_screen_height() - h - y;
+		gtk_window_move(window, x, y);
+		}
+
+	return TRUE;
+}
+
 LayoutWindow *layout_new_with_geometry(const gchar *path, gint popped, gint hidden,
 				       const gchar *geometry)
 {
@@ -1860,7 +1915,6 @@ LayoutWindow *layout_new_with_geometry(const gchar *path, gint popped, gint hidd
 	gtk_window_set_resizable(GTK_WINDOW(lw->window), TRUE);
 
 	gtk_window_set_title(GTK_WINDOW(lw->window), "GQview");
-	gtk_window_set_wmclass(GTK_WINDOW(lw->window), "gqview", "GQview");
 	gtk_container_set_border_width(GTK_CONTAINER(lw->window), 0);
 
 	window_set_icon(lw->window, NULL, NULL);
@@ -1903,7 +1957,7 @@ LayoutWindow *layout_new_with_geometry(const gchar *path, gint popped, gint hidd
 	layout_image_lirc_init(lw);
 #endif
 
-	lw->main_box = gtk_vbox_new(FALSE, 0);
+	lw->main_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_add(GTK_CONTAINER(lw->window), lw->main_box);
 	gtk_widget_show(lw->main_box);
 
@@ -1923,7 +1977,7 @@ LayoutWindow *layout_new_with_geometry(const gchar *path, gint popped, gint hidd
 
 		pixbuf = pixbuf_inline(PIXBUF_INLINE_LOGO);
 		image_change_pixbuf(lw->image, pixbuf, 1.0);
-		gdk_pixbuf_unref(pixbuf);
+		g_object_unref(pixbuf);
 		}
 
 	/* set up the time stat timeout */
@@ -1932,7 +1986,7 @@ LayoutWindow *layout_new_with_geometry(const gchar *path, gint popped, gint hidd
 
 	if (geometry)
 		{
-		if (!gtk_window_parse_geometry(GTK_WINDOW(lw->window), geometry))
+		if (!layout_parse_geometry(GTK_WINDOW(lw->window), geometry))
 			{
 			print_term(_("Invalid geometry\n"));
 			}

@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include <gtk/gtk.h>
+#include "gtk3compat.h"
 
 #include "ui_menu.h"
 
@@ -51,12 +52,10 @@ GtkWidget *menu_item_add_stock(GtkWidget *menu, const gchar *label, const gchar 
 			       GCallback func, gpointer data)
 {
 	GtkWidget *item;
-	GtkWidget *image;
 
-	item = gtk_image_menu_item_new_with_mnemonic(label);
-	image = gtk_image_new_from_stock (stock_id, GTK_ICON_SIZE_MENU);
-	gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(item), image);
-	gtk_widget_show(image);
+	/* GTK3 menus don't show item icons by default; GtkImageMenuItem is deprecated. */
+	(void)stock_id;
+	item = gtk_menu_item_new_with_mnemonic(label);
 	menu_item_finish(menu, item, func, data);
 
 	return item;
@@ -151,7 +150,7 @@ GtkWidget *popup_menu_short_lived(void)
 #ifdef GTK_OBJECT_FLOATING
 	/* GTK+ < 2.10 */
 	g_object_ref(G_OBJECT(menu));
-	gtk_object_sink(GTK_OBJECT(menu));
+	g_object_ref_sink(G_OBJECT(menu));
 #else
 	/* GTK+ >= 2.10 */
 	g_object_ref_sink(G_OBJECT(menu));
@@ -167,11 +166,13 @@ gint popup_menu_position_clamp(GtkMenu *menu, gint *x, gint *y, gint height)
 	gint adjusted = FALSE;
 	gint w, h;
 	gint xw, xh;
-	
-	w = GTK_WIDGET(menu)->requisition.width;
-	h = GTK_WIDGET(menu)->requisition.height;
-	xw = gdk_screen_width();
-	xh = gdk_screen_height();
+	GtkRequisition requisition;
+
+	gtk_widget_get_preferred_size(GTK_WIDGET(menu), NULL, &requisition);
+	w = requisition.width;
+	h = requisition.height;
+	xw = gq_screen_width();
+	xh = gq_screen_height();
 
 	if (*x + w > xw)
 		{
@@ -205,3 +206,63 @@ gint popup_menu_position_clamp(GtkMenu *menu, gint *x, gint *y, gint height)
 	return adjusted;
 }
 
+void popup_menu_at_pointer(GtkWidget *menu, GtkWidget *widget)
+{
+	GdkEvent *event;
+	GdkEventType type = GDK_NOTHING;
+	GdkWindow *window;
+	GdkRectangle rect;
+
+	event = gtk_get_current_event();
+	if (event)
+		{
+		type = event->type;
+		gdk_event_free(event);
+		}
+
+	window = (widget) ? gtk_widget_get_window(widget) : NULL;
+	if (!window || type == GDK_BUTTON_PRESS || type == GDK_BUTTON_RELEASE)
+		{
+		gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
+		return;
+		}
+
+	/* GTK wants an event to find the pointer, without one look for it here */
+	gq_window_get_pointer(window, &rect.x, &rect.y, NULL);
+	rect.width = rect.height = 1;
+	gtk_menu_popup_at_rect(GTK_MENU(menu), window, &rect,
+			       GDK_GRAVITY_SOUTH_EAST, GDK_GRAVITY_NORTH_WEST, NULL);
+}
+
+void popup_menu_at_widget(GtkWidget *menu, GtkWidget *widget, gint inside)
+{
+	gtk_menu_popup_at_widget(GTK_MENU(menu), widget,
+				 (inside) ? GDK_GRAVITY_NORTH_WEST : GDK_GRAVITY_SOUTH_WEST,
+				 GDK_GRAVITY_NORTH_WEST, NULL);
+}
+
+void popup_menu_at_cell(GtkWidget *menu, GtkTreeView *view, GtkTreePath *tpath, gint column)
+{
+	GtkTreeViewColumn *tv_column;
+	GdkRectangle rect;
+	GdkRectangle visible;
+
+	tv_column = gtk_tree_view_get_column(view, column);
+	if (!tpath || !tv_column)
+		{
+		popup_menu_at_widget(menu, GTK_WIDGET(view), TRUE);
+		return;
+		}
+
+	gtk_tree_view_get_cell_area(view, tpath, tv_column, &rect);
+	gtk_tree_view_convert_bin_window_to_widget_coords(view, rect.x, rect.y, &rect.x, &rect.y);
+
+	/* the row may be scrolled out of sight, keep the menu near the list */
+	gtk_tree_view_get_visible_rect(view, &visible);
+	rect.width = MIN(rect.width, visible.width);
+	rect.x = CLAMP(rect.x, 0, MAX(0, visible.width - rect.width));
+	rect.y = CLAMP(rect.y, 0, MAX(0, visible.height - rect.height));
+
+	gtk_menu_popup_at_rect(GTK_MENU(menu), gtk_widget_get_window(GTK_WIDGET(view)), &rect,
+			       GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
+}

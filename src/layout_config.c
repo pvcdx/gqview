@@ -10,6 +10,7 @@
  */
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "layout_config.h"
 
 
@@ -221,8 +222,8 @@ static void layout_config_table_button(GtkWidget *table, LayoutLocation l, const
 
 	button = gtk_button_new_with_label(text);
 	gtk_widget_set_sensitive(button, FALSE);
-	GTK_WIDGET_UNSET_FLAGS(button, GTK_CAN_FOCUS);
-	gtk_table_attach_defaults(GTK_TABLE(table), button, x1, x2, y1, y2);
+	gtk_widget_set_can_focus(button, FALSE);
+	gq_table_attach_defaults(table, button, x1, x2, y1, y2);
 	gtk_widget_show(button);
 }
 
@@ -248,7 +249,7 @@ static GtkWidget *layout_config_widget(GtkWidget *group, GtkWidget *box, gint st
 			 G_CALLBACK(layout_config_widget_click_cb), GINT_TO_POINTER(style));
 	gtk_box_pack_start(GTK_BOX(box), group, FALSE, FALSE, 0);
 
-	table = gtk_table_new(2, 2, TRUE);
+	table = gq_table_new(2, 2, TRUE);
 
 	layout_config_table_button(table, ls.a, "1");
 	layout_config_table_button(table, ls.b, "2");
@@ -306,13 +307,13 @@ GtkWidget *layout_config_new(void)
 
 	lc = g_new0(LayoutConfig, 1);
 
-	lc->box = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	lc->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 	g_object_set_data(G_OBJECT(lc->box), "layout_config", lc);
 
 	g_signal_connect(G_OBJECT(lc->box), "destroy",
 			 G_CALLBACK(layout_config_destroy), lc);
 
-	hbox = gtk_hbox_new(TRUE, PREF_PAD_SPACE);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE); gtk_box_set_homogeneous(GTK_BOX(hbox), TRUE);
 	gtk_box_pack_start(GTK_BOX(lc->box), hbox, FALSE, FALSE, 0);
 	for (i = 0; i < layout_config_style_count; i++)
 		{

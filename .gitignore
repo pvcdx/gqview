@@ -22,3 +22,6 @@ Makefile.in
 /depcomp
 /install-sh
 /missing
+/po/POTFILES
+/src/ui_icons.h
+/src/icons/icons_inline.h

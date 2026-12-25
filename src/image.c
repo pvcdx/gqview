@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "image.h"
 
 
@@ -960,53 +961,49 @@ static void image_change_real(ImageWindow *imd, const gchar *path,
  *-------------------------------------------------------------------
  */
 
-static void image_focus_paint(ImageWindow *imd, gint has_focus, GdkRectangle *area)
+static void image_focus_paint(ImageWindow *imd, gint has_focus, cairo_t *cr)
 {
 	GtkWidget *widget;
+	GtkStyleContext *context;
+	GtkAllocation alloc;
 
 	widget = imd->widget;
-	if (!widget->window) return;
+	if (!cr) return;	/* painted during the "draw" signal only */
 
+	context = gtk_widget_get_style_context(widget);
+	alloc = gq_widget_allocation(widget);
+
+	/* the draw-signal cairo context is already translated to the widget origin */
 	if (has_focus)
 		{
-		gtk_paint_focus (widget->style, widget->window, GTK_STATE_ACTIVE,
-				 area, widget, "image_window",
-				 widget->allocation.x, widget->allocation.y,
-				 widget->allocation.width - 1, widget->allocation.height - 1);	
+		gtk_render_focus(context, cr, 0, 0, alloc.width - 1, alloc.height - 1);
 		}
 	else
 		{
-		gtk_paint_shadow (widget->style, widget->window, GTK_STATE_NORMAL, GTK_SHADOW_IN,
-				  area, widget, "image_window",
-				  widget->allocation.x, widget->allocation.y,
-				  widget->allocation.width - 1, widget->allocation.height - 1);
+		gtk_render_frame(context, cr, 0, 0, alloc.width - 1, alloc.height - 1);
 		}
 }
 
-static gint image_focus_expose(GtkWidget *widget, GdkEventExpose *event, gpointer data)
+static gboolean image_focus_draw(GtkWidget *widget, cairo_t *cr, gpointer data)
 {
 	ImageWindow *imd = data;
 
-	image_focus_paint(imd, GTK_WIDGET_HAS_FOCUS(widget), &event->area);
-	return TRUE;
+	image_focus_paint(imd, gtk_widget_has_focus(widget), cr);
+	return FALSE;
 }
 
 static gint image_focus_in_cb(GtkWidget *widget, GdkEventFocus *event, gpointer data)
 {
-	ImageWindow *imd = data;
-
-	GTK_WIDGET_SET_FLAGS(imd->widget, GTK_HAS_FOCUS);
-	image_focus_paint(imd, TRUE, NULL);
+	/* GTK3 tracks the has-focus flag itself; queue a repaint of the focus border */
+	gtk_widget_queue_draw(widget);
 
 	return TRUE;
 }
 
 static gint image_focus_out_cb(GtkWidget *widget, GdkEventFocus *event, gpointer data)
 {
-	ImageWindow *imd = data;
-
-	GTK_WIDGET_UNSET_FLAGS(imd->widget, GTK_HAS_FOCUS);
-	image_focus_paint(imd, FALSE, NULL);
+	/* GTK3 tracks the has-focus flag itself; queue a repaint of the focus border */
+	gtk_widget_queue_draw(widget);
 
 	return TRUE;
 }
@@ -1588,45 +1585,6 @@ void image_set_delay_flip(ImageWindow *imd, gint delay)
 		}
 }
 
-void image_to_root_window(ImageWindow *imd, gint scaled)
-{
-	GdkScreen *screen;
-	GdkWindow *rootwindow;
-	GdkPixmap *pixmap;
-	GdkPixbuf *pixbuf;
-	GdkPixbuf *pb;
-	gint width, height;
-
-	if (!imd) return;
-
-	pixbuf = image_get_pixbuf(imd);
-	if (!pixbuf) return;
-
-	screen = gtk_widget_get_screen(imd->widget);
-	rootwindow = gdk_screen_get_root_window(screen);
-	if (gdk_drawable_get_visual(rootwindow) != gdk_visual_get_system()) return;
-
-	if (scaled)
-		{
-		width = gdk_screen_width();
-		height = gdk_screen_height();
-		}
-	else
-		{
-		pixbuf_renderer_get_scaled_size((PixbufRenderer *)imd->pr, &width, &height);
-		}
-
-	pb = gdk_pixbuf_scale_simple(pixbuf, width, height, (GdkInterpType)zoom_quality);
-
-	gdk_pixbuf_render_pixmap_and_mask (pb, &pixmap, NULL, 128);
-	gdk_window_set_back_pixmap(rootwindow, pixmap, FALSE);
-	gdk_window_clear(rootwindow);
-	g_object_unref(pb);
-	g_object_unref(pixmap);
-
-	gdk_flush();
-}
-
 /*
  *-------------------------------------------------------------------
  * prefs sync
@@ -1688,7 +1646,7 @@ static void image_free(ImageWindow *imd)
 	g_free(imd);
 }
 
-static void image_destroy_cb(GtkObject *widget, gpointer data)
+static void image_destroy_cb(GtkWidget *widget, gpointer data)
 {
 	ImageWindow *imd = data;
 	image_free(imd);
@@ -1748,14 +1706,14 @@ ImageWindow *image_new(gint frame)
 		gtk_container_add(GTK_CONTAINER(imd->widget), imd->pr);
 		gtk_widget_show(imd->pr);
 
-		GTK_WIDGET_SET_FLAGS(imd->widget, GTK_CAN_FOCUS);
+		gtk_widget_set_can_focus(imd->widget, TRUE);
 		g_signal_connect(G_OBJECT(imd->widget), "focus_in_event",
 				 G_CALLBACK(image_focus_in_cb), imd);
 		g_signal_connect(G_OBJECT(imd->widget), "focus_out_event",
 				 G_CALLBACK(image_focus_out_cb), imd);
 
-		g_signal_connect_after(G_OBJECT(imd->widget), "expose_event",
-				       G_CALLBACK(image_focus_expose), imd);
+		g_signal_connect_after(G_OBJECT(imd->widget), "draw",
+				       G_CALLBACK(image_focus_draw), imd);
 		}
 	else
 		{

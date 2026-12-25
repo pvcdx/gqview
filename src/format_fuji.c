@@ -182,7 +182,7 @@ gint format_fuji_makernote(ExifData *exif, unsigned char *tiff, guint offset,
 	unsigned char *data;
 	guint ifdstart;
 
-	if (offset + 8 + 4 >= size) return FALSE;
+	if (!exif_range_ok(size, offset, 8 + 4 + 1)) return FALSE;
 
 	data = tiff + offset;
 
@@ -193,7 +193,7 @@ gint format_fuji_makernote(ExifData *exif, unsigned char *tiff, guint offset,
 	if (memcmp(data, "FUJIFILM", 8) != 0) return FALSE;
 
 	ifdstart = exif_byte_get_int32(data + 8, EXIF_BYTE_ORDER_INTEL);
-	if (offset + ifdstart >= size) return FALSE;
+	if (ifdstart >= size - offset) return FALSE;
 
 	if (exif_parse_IFD_table(exif, tiff + offset, ifdstart, size - offset,
 				 EXIF_BYTE_ORDER_INTEL, 0, FujiExifMarkersList) != 0)

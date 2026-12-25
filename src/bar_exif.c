@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "bar_exif.h"
 
 #include "exif.h"
@@ -66,17 +67,17 @@ static void table_add_line_custom(GtkWidget *table, gint x, gint y,
 	if (!text2) text2 = "";
 
 	label = gtk_label_new(buf);
-	gtk_misc_set_alignment(GTK_MISC(label), 1.0, 0.0);
+	gtk_label_set_xalign(GTK_LABEL(label), 1.0); gtk_label_set_yalign(GTK_LABEL(label), 0.0);
 	pref_label_bold(label, TRUE, FALSE);
-	gtk_table_attach(GTK_TABLE(table), label,
+	gq_table_attach(table, label,
 			 x, x + 1, y, y + 1,
 			 GTK_FILL, GTK_FILL,
 			 2, 2);
 	*label1 = label;
 
 	label = gtk_label_new(text2);
-	gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.0);
-	gtk_table_attach(GTK_TABLE(table), label,
+	gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.0);
+	gq_table_attach(table, label,
 			 x + 1, x + 2, y, y + 1,
 			 GTK_FILL, GTK_FILL,
 			 2, 2);
@@ -181,7 +182,7 @@ static void bar_exif_update(ExifBar *eb)
 
 	bar_exif_sensitive(eb, TRUE);
 
-	if (GTK_WIDGET_VISIBLE(eb->scrolled))
+	if (gtk_widget_get_visible(eb->scrolled))
 		{
 		GList *list;
 		len = bar_exif_key_count;
@@ -235,7 +236,7 @@ static void bar_exif_update(ExifBar *eb)
 			}
 		}
 
-	if (eb->advanced_scrolled && GTK_WIDGET_VISIBLE(eb->advanced_scrolled))
+	if (eb->advanced_scrolled && gtk_widget_get_visible(eb->advanced_scrolled))
 		{
 		GtkListStore *store;
 		GtkTreeIter iter;
@@ -289,7 +290,7 @@ static void bar_exif_clear(ExifBar *eb)
 	gint len;
 	gint i;
 
-	if (!GTK_WIDGET_SENSITIVE(eb->labels[0])) return;
+	if (!gtk_widget_get_sensitive(eb->labels[0])) return;
 
 	len = bar_exif_key_count;
 	for (i = 0; i < len; i++)
@@ -419,7 +420,7 @@ static void bar_exif_advanced_build_view(ExifBar *eb)
 	eb->listview = gtk_tree_view_new_with_model(GTK_TREE_MODEL(store));
 	g_object_unref(store);
 
-	gtk_tree_view_set_rules_hint(GTK_TREE_VIEW(eb->listview), TRUE);
+	/* rules-hint removed in GTK3 (theme-controlled) */
 	gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(eb->listview), TRUE);
 
 	if (eb->allow_search)
@@ -478,7 +479,7 @@ gint bar_exif_is_advanced(GtkWidget *bar)
 	eb = g_object_get_data(G_OBJECT(bar), "bar_exif_data");
 	if (!eb) return FALSE;
 
-	return (eb->advanced_scrolled && GTK_WIDGET_VISIBLE(eb->advanced_scrolled));
+	return (eb->advanced_scrolled && gtk_widget_get_visible(eb->advanced_scrolled));
 }
 
 void bar_exif_close(GtkWidget *bar)
@@ -495,7 +496,7 @@ static void bar_exif_size(ExifBar *eb, gint val)
 {
 	gint size;
 
-	size = eb->vbox->allocation.width;
+	size = gq_widget_allocation(eb->vbox).width;
 	size = CLAMP(size + val, EXIF_BAR_SIZE_INCREMENT * 2, EXIF_BAR_SIZE_INCREMENT * 16);
 
 	gtk_widget_set_size_request(eb->vbox, size, -1);
@@ -538,7 +539,7 @@ GtkWidget *bar_exif_new(gint show_title, const gchar *path, gint advanced, GtkWi
 
 	eb->labels = g_new0(GtkWidget *, bar_exif_key_count);
 
-	eb->vbox = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	eb->vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 	g_object_set_data(G_OBJECT(eb->vbox), "bar_exif_data", eb);
 	g_signal_connect_after(G_OBJECT(eb->vbox), "destroy",
 			       G_CALLBACK(bar_exif_destroy), eb);
@@ -552,7 +553,7 @@ GtkWidget *bar_exif_new(gint show_title, const gchar *path, gint advanced, GtkWi
 		GtkWidget *button;
 		GtkWidget *arrow;
 
-		box = gtk_hbox_new(FALSE, 0);
+		box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 
 		label = sizer_new(eb->vbox, bounding_widget, SIZER_POS_LEFT);
 		sizer_set_limits(label, EXIF_BAR_SIZE_INCREMENT * 2, -1, -1 , -1);
@@ -569,7 +570,7 @@ GtkWidget *bar_exif_new(gint show_title, const gchar *path, gint advanced, GtkWi
 		g_signal_connect(G_OBJECT(button), "clicked",
 				 G_CALLBACK(bar_exif_smaller), eb);
 		gtk_box_pack_end(GTK_BOX(box), button, FALSE, FALSE, 0);
-		arrow = gtk_arrow_new(GTK_ARROW_RIGHT, GTK_SHADOW_NONE);
+		arrow = gq_arrow_new(GTK_ARROW_RIGHT);
 		gtk_widget_set_size_request(arrow, EXIF_BAR_ARROW_SIZE, EXIF_BAR_ARROW_SIZE);
 		gtk_container_add(GTK_CONTAINER(button), arrow);
 		gtk_widget_show(arrow);
@@ -580,7 +581,7 @@ GtkWidget *bar_exif_new(gint show_title, const gchar *path, gint advanced, GtkWi
 		g_signal_connect(G_OBJECT(button), "clicked",
 				 G_CALLBACK(bar_exif_larger), eb);
 		gtk_box_pack_end(GTK_BOX(box), button, FALSE, FALSE, 0);
-		arrow = gtk_arrow_new(GTK_ARROW_LEFT, GTK_SHADOW_NONE);
+		arrow = gq_arrow_new(GTK_ARROW_LEFT);
 		gtk_widget_set_size_request(arrow, EXIF_BAR_ARROW_SIZE, EXIF_BAR_ARROW_SIZE);
 		gtk_container_add(GTK_CONTAINER(button), arrow);
 		gtk_widget_show(arrow);
@@ -590,7 +591,7 @@ GtkWidget *bar_exif_new(gint show_title, const gchar *path, gint advanced, GtkWi
 		gtk_widget_show(box);
 		}
 
-	table = gtk_table_new(2, bar_exif_key_count + 1 + EXIF_BAR_CUSTOM_COUNT, FALSE);
+	table = gq_table_new(2, bar_exif_key_count + 1 + EXIF_BAR_CUSTOM_COUNT, FALSE);
 
 	eb->table = table;
 
@@ -603,8 +604,8 @@ GtkWidget *bar_exif_new(gint show_title, const gchar *path, gint advanced, GtkWi
 		eb->labels[i] = table_add_line(table, 0, i, text, NULL);
 		}
 
-	eb->custom_sep = gtk_hseparator_new();
-	gtk_table_attach(GTK_TABLE(table), eb->custom_sep, 0, 1,
+	eb->custom_sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+	gq_table_attach(table, eb->custom_sep, 0, 1,
 					   bar_exif_key_count, bar_exif_key_count + 1,
 					   GTK_FILL, GTK_FILL, 2, 2);
 
@@ -628,7 +629,7 @@ GtkWidget *bar_exif_new(gint show_title, const gchar *path, gint advanced, GtkWi
 
 	gtk_box_pack_start(GTK_BOX(eb->vbox), eb->scrolled, TRUE, TRUE, 0);
 
-	hbox = gtk_hbox_new(FALSE, PREF_PAD_SPACE);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 	gtk_box_pack_end(GTK_BOX(eb->vbox), hbox, FALSE, FALSE, 0);
 	gtk_widget_show(hbox);
 

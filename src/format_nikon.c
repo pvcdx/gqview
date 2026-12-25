@@ -57,11 +57,13 @@ static void nikon_tiff_entry(unsigned char *data, const guint len, guint offset,
 	/* so far, we only care about tags with type long */
 	if (type != EXIF_FORMAT_LONG_UNSIGNED && type != EXIF_FORMAT_LONG) return;
 
+	/* count is read from the file, do not let the size computation wrap */
+	if (count > len / ExifFormatList[type].size) return;
 	seg_len = ExifFormatList[type].size * count;
 	if (seg_len > 4)
 		{
 		segment = exif_byte_get_int32(data + offset + EXIF_TIFD_OFFSET_DATA, bo);
-		if (segment + seg_len > len) return;
+		if (!exif_range_ok(len, segment, seg_len)) return;
 		}
 	else
 		{
@@ -71,7 +73,7 @@ static void nikon_tiff_entry(unsigned char *data, const guint len, guint offset,
 	if (tag == 0x14a)
 		{
 		/* sub IFD table */
-		gint i;
+		guint i;
 
 		for (i = 0; i < count; i++)
 			{
@@ -102,15 +104,18 @@ static guint nikon_tiff_table(unsigned char *data, const guint len, guint offset
 	guint i;
 	guint jpeg_start = 0;
 	guint jpeg_len = 0;
+	static guint tables = 0;
 
-	/* limit damage from infinite loops */
-	if (level > EXIF_TIFF_MAX_LEVELS) return 0;
+	/* limit damage from infinite loops, and from tables that nest or repeat
+	 * so often that walking them would take forever */
+	if (level == 0) tables = 0;
+	if (level > EXIF_TIFF_MAX_LEVELS || ++tables > 1000) return 0;
 
-	if (len < offset + 2) return FALSE;
+	if (!exif_range_ok(len, offset, 2)) return 0;
 
 	count = exif_byte_get_int16(data + offset, bo);
 	offset += 2;
-	if (len < offset + count * EXIF_TIFD_SIZE + 4) return 0;
+	if (!exif_range_ok(len, offset, count * EXIF_TIFD_SIZE + 4)) return 0;
 
 	for (i = 0; i < count; i++)
 		{
@@ -358,7 +363,7 @@ gint format_nikon_makernote(ExifData *exif, unsigned char *tiff, guint offset,
 	unsigned char *data;
 	ExifItem *item;
 
-	if (offset + 8 + 4 >= size) return FALSE;
+	if (!exif_range_ok(size, offset, 8 + 4 + 1)) return FALSE;
 
 	data = tiff + offset;
 

@@ -32,6 +32,7 @@
 #include "ui_menu.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 #ifdef HAVE_LIRC
 #include <lirc/lirc_client.h>
@@ -39,10 +40,10 @@
 #include <fcntl.h>	/* for fcntl() */
 #include <unistd.h>	/* for getpid() */
 
-int lirc_fd=-1;
-struct lirc_config *config=NULL;
-guint input_tag;
-GIOChannel *gio_chan;
+static int lirc_fd=-1;
+static struct lirc_config *config=NULL;
+static guint input_tag;
+static GIOChannel *gio_chan;
 #endif
 
 
@@ -81,22 +82,12 @@ void layout_image_overlay_update(LayoutWindow *lw)
  *----------------------------------------------------------------------------
  */
 
-static void layout_image_fullscreen_menu_pos_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	LayoutWindow *lw = data;
-
-	if (!lw->full_screen) return;
-
-	gdk_window_get_origin(lw->full_screen->imd->pr->window, x, y);
-	popup_menu_position_clamp(menu, x, y, 0);
-}
-
 static void layout_image_full_screen_menu_popup(LayoutWindow *lw)
 {
 	GtkWidget *menu;
 
 	menu = layout_image_pop_menu(lw);
-	gtk_menu_popup(GTK_MENU(menu), NULL, NULL, layout_image_fullscreen_menu_pos_cb, lw, 0, GDK_CURRENT_TIME);
+	popup_menu_at_widget(menu, lw->full_screen ? lw->full_screen->imd->pr : lw->image->pr, TRUE);
 }
 
 static gint layout_image_full_screen_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpointer data)
@@ -342,11 +333,11 @@ static gint layout_image_full_screen_key_press_cb(GtkWidget *widget, GdkEventKey
  *-----------------------------------------------------------------------------
  */
 
-void lirc_cleanup()
+static void lirc_cleanup(void)
 {
 	if(config)
 	{
-		gtk_input_remove(input_tag);
+		g_source_remove(input_tag);
 		lirc_freeconfig(config);
 		config=NULL;
 	}
@@ -357,14 +348,16 @@ void lirc_cleanup()
 	}
 	if (gio_chan)
 	{
-		g_io_channel_close(gio_chan);
+		/* lirc_deinit() has closed the socket already */
+		g_io_channel_unref(gio_chan);
+		gio_chan = NULL;
 	}
 }
 
-gboolean lirc_input_callback(GIOChannel *source, GIOCondition condition,
-			     gpointer data)
+static gboolean lirc_input_callback(GIOChannel *source, GIOCondition condition,
+				    gpointer data)
 {
-	LayoutWindow *lw = data;
+	LayoutWindow *lw = NULL;
 	char *code;
 	char *c;
 	char *ptr;
@@ -373,6 +366,9 @@ gboolean lirc_input_callback(GIOChannel *source, GIOCondition condition,
 	gfloat f;
 	gint x = 0;
 	gint y = 0;
+
+	/* use the first window that is still open */
+	if (!layout_valid(&lw)) return TRUE;
 
 	while((ret=lirc_nextcode(&code))==0 && code!=NULL)
 	{
@@ -445,7 +441,7 @@ gboolean lirc_input_callback(GIOChannel *source, GIOCondition condition,
 				n=atoi(ptr);
 
 				if(n<=0) n = 1;
-				layout_image_zoom_set(lw, 1.0);
+				layout_image_zoom_set(lw, (gdouble)n);
 			}
 			if(strncasecmp("SET_INV_ZOOM",c,12)==0)
 			{
@@ -494,6 +490,9 @@ void layout_image_lirc_init(LayoutWindow *lw)
 {
 	int flags;
 
+	/* one connection serves all windows */
+	if (lirc_fd != -1) return;
+
 	if((lirc_fd=lirc_init("gqview",1))==-1)
 	{
 		fprintf(stderr,_("Could not init LIRC support\n"));
@@ -502,6 +501,7 @@ void layout_image_lirc_init(LayoutWindow *lw)
 	if(lirc_readconfig(NULL,&config,NULL)==-1)
 	{
 		lirc_deinit();
+		lirc_fd = -1;
 		fprintf(stderr,
 			_("could not read LIRC config file\n"
 			"please read the documentation of LIRC to \n"
@@ -509,8 +509,8 @@ void layout_image_lirc_init(LayoutWindow *lw)
 		return;
 	}
 	gio_chan = g_io_channel_unix_new(lirc_fd);
-	input_tag=g_io_add_watch(gio_chan, G_IO_IN,
-				 lirc_input_callback, lw);
+	input_tag=g_io_add_watch(gio_chan, G_IO_IN | G_IO_HUP | G_IO_ERR,
+				 lirc_input_callback, NULL);
 	fcntl(lirc_fd,F_SETOWN,getpid());
 	flags=fcntl(lirc_fd,F_GETFL,0);
 	if(flags!=-1) fcntl(lirc_fd,F_SETFL,flags|O_NONBLOCK);
@@ -783,13 +783,6 @@ static void li_pop_menu_edit_cb(GtkWidget *widget, gpointer data)
 	start_editor_from_file(n, layout_image_get_path(lw));
 }
 
-static void li_pop_menu_wallpaper_cb(GtkWidget *widget, gpointer data)
-{
-	LayoutWindow *lw = data;
-
-	layout_image_to_root(lw);
-}
-
 static void li_pop_menu_alter_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
@@ -904,7 +897,6 @@ static GtkWidget *layout_image_pop_menu(LayoutWindow *lw)
 {
 	GtkWidget *menu;
 	GtkWidget *item;
-	GtkWidget *submenu;
 	const gchar *path;
 	gint fullscreen;
 
@@ -919,10 +911,8 @@ static GtkWidget *layout_image_pop_menu(LayoutWindow *lw)
 	menu_item_add_stock(menu, _("Fit image to _window"), GTK_STOCK_ZOOM_FIT, G_CALLBACK(li_pop_menu_zoom_fit_cb), lw);
 	menu_item_add_divider(menu);
 
-	submenu = submenu_add_edit(menu, &item, G_CALLBACK(li_pop_menu_edit_cb), lw);
+	submenu_add_edit(menu, &item, G_CALLBACK(li_pop_menu_edit_cb), lw);
 	if (!path) gtk_widget_set_sensitive(item, FALSE);
-	menu_item_add_divider(submenu);
-	menu_item_add(submenu, _("Set as _wallpaper"), G_CALLBACK(li_pop_menu_wallpaper_cb), lw);
 
 	item = submenu_add_alter(menu, G_CALLBACK(li_pop_menu_alter_cb), lw);
 
@@ -984,20 +974,12 @@ static GtkWidget *layout_image_pop_menu(LayoutWindow *lw)
 	return menu;
 }
 
-static void layout_image_menu_pos_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	LayoutWindow *lw = data;
-
-	gdk_window_get_origin(lw->image->pr->window, x, y);
-	popup_menu_position_clamp(menu, x, y, 0);
-}
-
 void layout_image_menu_popup(LayoutWindow *lw)
 {
 	GtkWidget *menu;
 
 	menu = layout_image_pop_menu(lw);
-	gtk_menu_popup(GTK_MENU(menu), NULL, NULL, layout_image_menu_pos_cb, lw, 0, GDK_CURRENT_TIME);
+	popup_menu_at_widget(menu, lw->image->pr, TRUE);
 }
 
 /*
@@ -1021,13 +1003,13 @@ static void layout_image_dnd_receive(GtkWidget *widget, GdkDragContext *context,
 
 		if (info == TARGET_URI_LIST)
 			{
-			list = uri_list_from_text((gchar *)selection_data->data, TRUE);
+			list = uri_list_from_text((gchar *)gtk_selection_data_get_data(selection_data), TRUE);
 			source = NULL;
 			info_list = NULL;
 			}
 		else
 			{
-			source = collection_from_dnd_data((gchar *)selection_data->data, &list, &info_list);
+			source = collection_from_dnd_data((gchar *)gtk_selection_data_get_data(selection_data), &list, &info_list);
 			}
 
 		if (list)
@@ -1105,14 +1087,14 @@ static void layout_image_dnd_get(GtkWidget *widget, GdkDragContext *context,
 		g_list_free(list);
 		if (text)
 			{
-			gtk_selection_data_set (selection_data, selection_data->target,
+			gtk_selection_data_set (selection_data, gtk_selection_data_get_target(selection_data),
 						8, (guchar *)text, len);
 			g_free(text);
 			}
 		}
 	else
 		{
-		gtk_selection_data_set (selection_data, selection_data->target,
+		gtk_selection_data_set (selection_data, gtk_selection_data_get_target(selection_data),
 					8, NULL, 0);
 		}
 }
@@ -1120,7 +1102,7 @@ static void layout_image_dnd_get(GtkWidget *widget, GdkDragContext *context,
 static void layout_image_dnd_end(GtkWidget *widget, GdkDragContext *context, gpointer data)
 {
 	LayoutWindow *lw = data;
-	if (context->action == GDK_ACTION_MOVE)
+	if (gdk_drag_context_get_selected_action(context) == GDK_ACTION_MOVE)
 		{
 		const gchar *path;
 		gint row;
@@ -1168,11 +1150,6 @@ static void layout_image_dnd_init(LayoutWindow *lw)
  * misc
  *----------------------------------------------------------------------------
  */
-
-void layout_image_to_root(LayoutWindow *lw)
-{
-	image_to_root_window(lw->image, (image_zoom_get(lw->image) == 0));
-}
 
 /*
  *----------------------------------------------------------------------------
@@ -1364,7 +1341,7 @@ void layout_image_color_profile_set_use(LayoutWindow *lw, gint enable)
 #ifndef HAVE_LCMS
 		enable = FALSE;
 #endif
-		gtk_widget_set_sensitive(GTK_BIN(lw->info_color)->child, enable);
+		gtk_widget_set_sensitive(gtk_bin_get_child(GTK_BIN(lw->info_color)), enable);
 		}
 }
 
@@ -1557,7 +1534,7 @@ static void layout_image_button_cb(ImageWindow *imd, gint button, guint32 time,
 				{
 				g_object_set_data(G_OBJECT(menu), "click_parent", imd->widget);
 				}
-			gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, 3, time);
+			gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 			break;
 		default:
 			break;

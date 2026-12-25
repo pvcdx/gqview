@@ -1443,8 +1443,7 @@ gchar *exif_item_get_data_as_text(ExifItem *item)
 		g_string_append(string, " ...");
 		}
 
-	text = string->str;
-	g_string_free(string, FALSE);
+	text = g_string_free(string, FALSE);
 
 	return text;
 }
@@ -1714,8 +1713,7 @@ static gchar *exif_get_formatted_by_key(ExifData *exif, const gchar *key, gint *
 		/* red-eye (bit 6) */
 		if ((n >> 5) & 0x01) string = append_comma_text(string, _("red-eye reduction"));
 
-		text = string->str;
-		g_string_free(string, FALSE);
+		text = g_string_free(string, FALSE);
 		return text;
 		}
 	if (strcmp(key, "fResolution") == 0)

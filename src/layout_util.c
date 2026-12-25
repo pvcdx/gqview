@@ -37,6 +37,7 @@
 #include "ui_tabcomp.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 #define MENU_EDIT_ACTION_OFFSET 16
@@ -74,7 +75,7 @@ static gint layout_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpointer 
 	gint x = 0;
 	gint y = 0;
 
-	if (lw->path_entry && GTK_WIDGET_HAS_FOCUS(lw->path_entry))
+	if (lw->path_entry && gtk_widget_has_focus(lw->path_entry))
 		{
 		if (event->keyval == GDK_Escape && lw->path)
 			{
@@ -89,7 +90,7 @@ static gint layout_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpointer 
 			return TRUE;
 			}
 		}
-	if (lw->vdt && GTK_WIDGET_HAS_FOCUS(lw->vdt->treeview) &&
+	if (lw->vdt && gtk_widget_has_focus(lw->vdt->treeview) &&
 	    !layout_key_match(event->keyval) &&
 	    gtk_widget_event(lw->vdt->treeview, (GdkEvent *)event))
 		{
@@ -102,7 +103,7 @@ static gint layout_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpointer 
 		}
 
 	if (lw->image &&
-	    (GTK_WIDGET_HAS_FOCUS(lw->image->widget) || (lw->tools && widget == lw->window)) )
+	    (gtk_widget_has_focus(lw->image->widget) || (lw->tools && widget == lw->window)) )
 		{
 		stop_signal = TRUE;
 		switch (event->keyval)
@@ -454,13 +455,6 @@ static void layout_menu_remove_thumb_cb(GtkAction *action, gpointer data)
 	cache_manager_show();
 }
 
-static void layout_menu_wallpaper_cb(GtkAction *action, gpointer data)
-{
-	LayoutWindow *lw = data;
-
-	layout_image_to_root(lw);
-}
-
 static void layout_menu_zoom_in_cb(GtkAction *action, gpointer data)
 {
 	LayoutWindow *lw = data;
@@ -489,25 +483,30 @@ static void layout_menu_zoom_fit_cb(GtkAction *action, gpointer data)
 	layout_image_zoom_set(lw, 0.0);
 }
 
-static void layout_menu_thumb_cb(GtkToggleAction *action, gpointer data)
+static void layout_menu_thumb_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
 
-	layout_thumb_set(lw, gtk_toggle_action_get_active(action));
+	layout_thumb_set(lw, gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(widget)));
 }
 
-static void layout_menu_list_cb(GtkRadioAction *action, GtkRadioAction *current, gpointer data)
+static void layout_menu_list_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
+	gint value;
 
-	layout_views_set(lw, lw->tree_view, (gtk_radio_action_get_current_value(action) == 1));
+	/* only the item that just became active drives the change */
+	if (!gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(widget))) return;
+
+	value = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(widget), "radio_value"));
+	layout_views_set(lw, lw->tree_view, (value == 1));
 }
 
-static void layout_menu_tree_cb(GtkToggleAction *action, gpointer data)
+static void layout_menu_tree_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
 
-	layout_views_set(lw, gtk_toggle_action_get_active(action), lw->icon_view);
+	layout_views_set(lw, gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(widget)), lw->icon_view);
 }
 
 static void layout_menu_fullscreen_cb(GtkAction *action, gpointer data)
@@ -524,11 +523,11 @@ static void layout_menu_refresh_cb(GtkAction *action, gpointer data)
 	layout_refresh(lw);
 }
 
-static void layout_menu_float_cb(GtkToggleAction *action, gpointer data)
+static void layout_menu_float_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
 
-	if (lw->tools_float != gtk_toggle_action_get_active(action))
+	if (lw->tools_float != gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(widget)))
 		{
 		layout_tools_float_toggle(lw);
 		}
@@ -541,41 +540,41 @@ static void layout_menu_hide_cb(GtkAction *action, gpointer data)
 	layout_tools_hide_toggle(lw);
 }
 
-static void layout_menu_toolbar_cb(GtkToggleAction *action, gpointer data)
+static void layout_menu_toolbar_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
 
-	if (lw->toolbar_hidden != gtk_toggle_action_get_active(action))
+	if (lw->toolbar_hidden != gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(widget)))
 		{
 		layout_toolbar_toggle(lw);
 		}
 }
 
-static void layout_menu_bar_info_cb(GtkToggleAction *action, gpointer data)
+static void layout_menu_bar_info_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
 
-	if (lw->bar_info_enabled != gtk_toggle_action_get_active(action))
+	if (lw->bar_info_enabled != gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(widget)))
 		{
 		layout_bar_info_toggle(lw);
 		}
 }
 
-static void layout_menu_bar_exif_cb(GtkToggleAction *action, gpointer data)
+static void layout_menu_bar_exif_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
 
-	if (lw->bar_exif_enabled != gtk_toggle_action_get_active(action))
+	if (lw->bar_exif_enabled != gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(widget)))
 		{
 		layout_bar_exif_toggle(lw);
 		}
 }
 
-static void layout_menu_bar_sort_cb(GtkToggleAction *action, gpointer data)
+static void layout_menu_bar_sort_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
 
-	if (lw->bar_sort_enabled != gtk_toggle_action_get_active(action))
+	if (lw->bar_sort_enabled != gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(widget)))
 		{
 		layout_bar_sort_toggle(lw);
 		}
@@ -633,38 +632,39 @@ static void layout_menu_edit_update(LayoutWindow *lw)
 
 	/* main edit menu */
 
-	if (!lw->action_group) return;
+	if (!lw->menu_items) return;
 
 	for (i = 0; i < 10; i++)
 		{
 		gchar *key;
-		GtkAction *action;
+		GtkWidget *item;
 
 		key = g_strdup_printf("Editor%d", i);
+		item = g_hash_table_lookup(lw->menu_items, key);
 
-		action = gtk_action_group_get_action(lw->action_group, key);
-		g_object_set_data(G_OBJECT(action), "edit_index", GINT_TO_POINTER(i));
-
-		if (editor_command[i] && strlen(editor_command[i]) > 0)
+		if (item)
 			{
-			gchar *text;
-
-			if (editor_name[i] && strlen(editor_name[i]) > 0)
+			if (editor_command[i] && strlen(editor_command[i]) > 0)
 				{
-				text = g_strdup_printf(_("in %s..."), editor_name[i]);
+				gchar *text;
+
+				if (editor_name[i] && strlen(editor_name[i]) > 0)
+					{
+					text = g_strdup_printf(_("in %s..."), editor_name[i]);
+					}
+				else
+					{
+					text = g_strdup(_("in (unknown)..."));
+					}
+				gtk_menu_item_set_label(GTK_MENU_ITEM(item), text);
+				gtk_widget_set_sensitive(item, TRUE);
+				g_free(text);
 				}
 			else
 				{
-				text = g_strdup(_("in (unknown)..."));
+				gtk_menu_item_set_label(GTK_MENU_ITEM(item), _("empty"));
+				gtk_widget_set_sensitive(item, FALSE);
 				}
-			g_object_set(action, "label", text,
-					     "sensitive", TRUE, NULL);
-			g_free(text);
-			}
-		else
-			{
-			g_object_set(action, "label", _("empty"),
-					     "sensitive", FALSE, NULL);
 			}
 
 		g_free(key);
@@ -716,7 +716,10 @@ static void layout_menu_recent_update(LayoutWindow *lw)
 	GList *list;
 	gint n;
 
-	if (!lw->ui_manager) return;
+	if (!lw->menu_items) return;
+
+	recent = g_hash_table_lookup(lw->menu_items, "OpenRecent");
+	if (!recent) return;
 
 	list = history_list_get_by_key("recent");
 	n = 0;
@@ -737,7 +740,6 @@ static void layout_menu_recent_update(LayoutWindow *lw)
 		menu_item_add(menu, _("Empty"), NULL, NULL);
 		}
 
-	recent = gtk_ui_manager_get_widget(lw->ui_manager, "/MainMenu/FileMenu/OpenRecent");
 	gtk_menu_item_set_submenu(GTK_MENU_ITEM(recent), menu);
 	gtk_widget_set_sensitive(recent, (n != 0));
 }
@@ -773,7 +775,37 @@ void layout_recent_add_path(const gchar *path)
 
 #define CB G_CALLBACK
 
-static GtkActionEntry menu_entries[] = {
+/* GtkAction/GtkUIManager are deprecated in GTK3; GQview builds its menus
+ * programmatically instead. These entry structs mirror the old GtkActionEntry
+ * field order so the tables below keep their original initialisers. */
+typedef struct {
+	const gchar *name;
+	const gchar *stock_id;
+	const gchar *label;
+	const gchar *accel;
+	const gchar *tooltip;
+	GCallback cb;
+} GQActionEntry;
+
+typedef struct {
+	const gchar *name;
+	const gchar *stock_id;
+	const gchar *label;
+	const gchar *accel;
+	const gchar *tooltip;
+	GCallback cb;
+} GQToggleEntry;
+
+typedef struct {
+	const gchar *name;
+	const gchar *stock_id;
+	const gchar *label;
+	const gchar *accel;
+	const gchar *tooltip;
+	gint value;
+} GQRadioEntry;
+
+static GQActionEntry menu_entries[] = {
   { "FileMenu",		NULL,		N_("_File") },
   { "EditMenu",		NULL,		N_("_Edit") },
   { "AdjustMenu",	NULL,		N_("_Adjust") },
@@ -817,7 +849,6 @@ static GtkActionEntry menu_entries[] = {
   { "SelectNone",	NULL,		N_("Select _none"), "<control><shift>A",NULL,	CB(layout_menu_unselect_all_cb) },
   { "Preferences",GTK_STOCK_PREFERENCES,N_("P_references..."),	"<control>O",	NULL,	CB(layout_menu_config_cb) },
   { "Maintenance",	NULL,		N_("_Thumbnail maintenance..."),NULL,	NULL,	CB(layout_menu_remove_thumb_cb) },
-  { "Wallpaper",	NULL,		N_("Set as _wallpaper"),NULL,		NULL,	CB(layout_menu_wallpaper_cb) },
 
   { "ZoomIn",	GTK_STOCK_ZOOM_IN,	N_("Zoom _in"),		"equal",	NULL,	CB(layout_menu_zoom_in_cb) },
   { "ZoomOut",	GTK_STOCK_ZOOM_OUT,	N_("Zoom _out"),	"minus",	NULL,	CB(layout_menu_zoom_out_cb) },
@@ -834,7 +865,7 @@ static GtkActionEntry menu_entries[] = {
   { "About",		NULL,		N_("_About"),		NULL,		NULL,	CB(layout_menu_about_cb) }
 };
 
-static GtkToggleActionEntry menu_toggle_entries[] = {
+static GQToggleEntry menu_toggle_entries[] = {
   { "Thumbnails",	NULL,		N_("_Thumbnails"),	"T",		NULL,	CB(layout_menu_thumb_cb) },
   { "FolderTree",	NULL,		N_("Tr_ee"),		"<control>T",	NULL,	CB(layout_menu_tree_cb) },
   { "FloatTools",	NULL,		N_("_Float file list"),	"L",		NULL,	CB(layout_menu_float_cb) },
@@ -844,152 +875,253 @@ static GtkToggleActionEntry menu_toggle_entries[] = {
   { "SBarSort",		NULL,		N_("Sort _manager"),	"<control>S",	NULL,	CB(layout_menu_bar_sort_cb) }
 };
 
-static GtkRadioActionEntry menu_radio_entries[] = {
+static GQRadioEntry menu_radio_entries[] = {
   { "ViewList",		NULL,		N_("_List"),		"<control>L",	NULL,	0 },
   { "ViewIcons",	NULL,		N_("I_cons"),		"<control>I",	NULL,	1 }
 };
 
 #undef CB
 
-static const char *menu_ui_description =
-"<ui>"
-"  <menubar name='MainMenu'>"
-"    <menu action='FileMenu'>"
-"      <menuitem action='NewWindow'/>"
-"      <menuitem action='NewCollection'/>"
-"      <menuitem action='OpenCollection'/>"
-"      <menuitem action='OpenRecent'/>"
-"      <separator/>"
-"      <menuitem action='Search'/>"
-"      <menuitem action='FindDupes'/>"
-"      <menuitem action='PanView'/>"
-"      <separator/>"
-"      <menuitem action='Print'/>"
-"      <menuitem action='NewFolder'/>"
-"      <separator/>"
-"      <menuitem action='Copy'/>"
-"      <menuitem action='Move'/>"
-"      <menuitem action='Rename'/>"
-"      <menuitem action='Delete'/>"
-"      <separator/>"
-"      <menuitem action='CloseWindow'/>"
-"      <menuitem action='Quit'/>"
-"    </menu>"
-"    <menu action='EditMenu'>"
-"      <menuitem action='Editor0'/>"
-"      <menuitem action='Editor1'/>"
-"      <menuitem action='Editor2'/>"
-"      <menuitem action='Editor3'/>"
-"      <menuitem action='Editor4'/>"
-"      <menuitem action='Editor5'/>"
-"      <menuitem action='Editor6'/>"
-"      <menuitem action='Editor7'/>"
-"      <menuitem action='Editor8'/>"
-"      <menuitem action='Editor9'/>"
-"      <separator/>"
-"      <menu action='AdjustMenu'>"
-"        <menuitem action='RotateCW'/>"
-"        <menuitem action='RotateCCW'/>"
-"        <menuitem action='Rotate180'/>"
-"        <menuitem action='Mirror'/>"
-"        <menuitem action='Flip'/>"
-"        <menuitem action='Grayscale'/>"
-"      </menu>"
-"      <menuitem action='Properties'/>"
-"      <separator/>"
-"      <menuitem action='SelectAll'/>"
-"      <menuitem action='SelectNone'/>"
-"      <separator/>"
-"      <menuitem action='Preferences'/>"
-"      <menuitem action='Maintenance'/>"
-"      <separator/>"
-"      <menuitem action='Wallpaper'/>"
-"    </menu>"
-"    <menu action='ViewMenu'>"
-"      <separator/>"
-"      <menuitem action='ZoomIn'/>"
-"      <menuitem action='ZoomOut'/>"
-"      <menuitem action='Zoom100'/>"
-"      <menuitem action='ZoomFit'/>"
-"      <separator/>"
-"      <menuitem action='Thumbnails'/>"
-"      <menuitem action='ViewList'/>"
-"      <menuitem action='ViewIcons'/>"
-"      <separator/>"
-"      <menuitem action='FolderTree'/>"
-"      <menuitem action='FullScreen'/>"
-"      <separator/>"
-"      <menuitem action='FloatTools'/>"
-"      <menuitem action='HideTools'/>"
-"      <menuitem action='HideToolbar'/>"
-"      <separator/>"
-"      <menuitem action='SBarKeywords'/>"
-"      <menuitem action='SBarExif'/>"
-"      <menuitem action='SBarSort'/>"
-"      <separator/>"
-"      <menuitem action='SlideShow'/>"
-"      <menuitem action='Refresh'/>"
-"    </menu>"
-"    <menu action='HelpMenu'>"
-"      <separator/>"
-"      <menuitem action='HelpContents'/>"
-"      <menuitem action='HelpShortcuts'/>"
-"      <menuitem action='HelpNotes'/>"
-"      <separator/>"
-"      <menuitem action='About'/>"
-"    </menu>"
-"  </menubar>"
-"</ui>";
+/* --- programmatic menu construction (replaces the deprecated GtkUIManager) --- */
 
-
-static gchar *menu_translate(const gchar *path, gpointer data)
+static const GQActionEntry *layout_action_find(const gchar *name)
 {
-	return _(path);
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS(menu_entries); i++)
+		if (strcmp(menu_entries[i].name, name) == 0) return &menu_entries[i];
+	return NULL;
+}
+
+static const GQToggleEntry *layout_toggle_find(const gchar *name)
+{
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS(menu_toggle_entries); i++)
+		if (strcmp(menu_toggle_entries[i].name, name) == 0) return &menu_toggle_entries[i];
+	return NULL;
+}
+
+static const GQRadioEntry *layout_radio_find(const gchar *name)
+{
+	guint i;
+	for (i = 0; i < G_N_ELEMENTS(menu_radio_entries); i++)
+		if (strcmp(menu_radio_entries[i].name, name) == 0) return &menu_radio_entries[i];
+	return NULL;
+}
+
+/* register an accel path for an item so shortcuts work and stay editable/persistent
+ * (gtk_accel_map_save/load in main.c); the menu's accel group must already be set */
+static void layout_menu_set_accel(LayoutWindow *lw, GtkWidget *item,
+				  const gchar *name, const gchar *accel)
+{
+	guint key = 0;
+	GdkModifierType mods = 0;
+	gchar *path;
+
+	if (accel && *accel) gtk_accelerator_parse(accel, &key, &mods);
+
+	/* same path GtkUIManager used, so accels files from older versions still apply;
+	 * items without a default key get one too, the user may have assigned a key
+	 */
+	path = g_strconcat("<Actions>/MenuActions/", name, NULL);
+	gtk_accel_map_add_entry(path, key, mods);
+	gtk_menu_item_set_accel_path(GTK_MENU_ITEM(item), path);
+	g_free(path);
+}
+
+static GtkWidget *layout_menu_add(LayoutWindow *lw, GtkWidget *menu, const gchar *name)
+{
+	const GQActionEntry *entry = layout_action_find(name);
+	GtkWidget *item;
+
+	if (!entry) return NULL;
+
+	item = gtk_menu_item_new_with_mnemonic(_(entry->label));
+	if (entry->cb)
+		g_signal_connect(G_OBJECT(item), "activate", entry->cb, lw);
+	layout_menu_set_accel(lw, item, entry->name, entry->accel);
+	gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+	gtk_widget_show(item);
+
+	g_hash_table_insert(lw->menu_items, g_strdup(name), item);
+	return item;
+}
+
+static GtkWidget *layout_menu_add_toggle(LayoutWindow *lw, GtkWidget *menu, const gchar *name)
+{
+	const GQToggleEntry *entry = layout_toggle_find(name);
+	GtkWidget *item;
+
+	if (!entry) return NULL;
+
+	item = gtk_check_menu_item_new_with_mnemonic(_(entry->label));
+	if (entry->cb)
+		g_signal_connect(G_OBJECT(item), "toggled", entry->cb, lw);
+	layout_menu_set_accel(lw, item, entry->name, entry->accel);
+	gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+	gtk_widget_show(item);
+
+	g_hash_table_insert(lw->menu_items, g_strdup(name), item);
+	return item;
+}
+
+static GtkWidget *layout_menu_add_radio(LayoutWindow *lw, GtkWidget *menu,
+					const gchar *name, GtkWidget **group)
+{
+	const GQRadioEntry *entry = layout_radio_find(name);
+	GtkWidget *item;
+	GSList *gl = NULL;
+
+	if (!entry) return NULL;
+
+	if (group && *group)
+		gl = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(*group));
+	item = gtk_radio_menu_item_new_with_mnemonic(gl, _(entry->label));
+	g_object_set_data(G_OBJECT(item), "radio_value", GINT_TO_POINTER(entry->value));
+	g_signal_connect(G_OBJECT(item), "toggled", G_CALLBACK(layout_menu_list_cb), lw);
+	layout_menu_set_accel(lw, item, entry->name, entry->accel);
+	gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+	gtk_widget_show(item);
+
+	g_hash_table_insert(lw->menu_items, g_strdup(name), item);
+	if (group) *group = item;
+	return item;
+}
+
+static void layout_menu_add_sep(GtkWidget *menu)
+{
+	GtkWidget *item = gtk_separator_menu_item_new();
+	gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+	gtk_widget_show(item);
+}
+
+/* create a submenu labelled by action `name`, attached to parent shell (menubar or menu) */
+static GtkWidget *layout_menu_add_menu(LayoutWindow *lw, GtkWidget *parent,
+				       const gchar *name)
+{
+	const GQActionEntry *entry = layout_action_find(name);
+	GtkWidget *item;
+	GtkWidget *menu;
+
+	item = gtk_menu_item_new_with_mnemonic(entry ? _(entry->label) : name);
+	menu = gtk_menu_new();
+	gtk_menu_set_accel_group(GTK_MENU(menu), lw->accel_group);
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), menu);
+	gtk_menu_shell_append(GTK_MENU_SHELL(parent), item);
+	gtk_widget_show(item);
+
+	return menu;
 }
 
 void layout_actions_setup(LayoutWindow *lw)
 {
-	GError *error;
+	GtkWidget *menubar;
+	GtkWidget *menu;
+	GtkWidget *submenu;
+	GtkWidget *radio_group;
+	gint i;
 
-	if (lw->ui_manager) return;
+	if (lw->menu_bar) return;
 
-	lw->action_group = gtk_action_group_new ("MenuActions");
-	gtk_action_group_set_translate_func(lw->action_group, menu_translate, NULL, NULL);
+	if (!lw->accel_group) lw->accel_group = gtk_accel_group_new();
+	if (!lw->menu_items)
+		lw->menu_items = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 
-	gtk_action_group_add_actions(lw->action_group,
-				     menu_entries, G_N_ELEMENTS(menu_entries), lw);
-	gtk_action_group_add_toggle_actions(lw->action_group,
-					    menu_toggle_entries, G_N_ELEMENTS(menu_toggle_entries), lw);
-	gtk_action_group_add_radio_actions(lw->action_group,
-					   menu_radio_entries, G_N_ELEMENTS(menu_radio_entries),
-					   0, G_CALLBACK(layout_menu_list_cb), lw);
+	menubar = gtk_menu_bar_new();
 
-	lw->ui_manager = gtk_ui_manager_new();
-	gtk_ui_manager_set_add_tearoffs(lw->ui_manager, TRUE);
-	gtk_ui_manager_insert_action_group(lw->ui_manager, lw->action_group, 0);
+	/* File */
+	menu = layout_menu_add_menu(lw, menubar, "FileMenu");
+	layout_menu_add(lw, menu, "NewWindow");
+	layout_menu_add(lw, menu, "NewCollection");
+	layout_menu_add(lw, menu, "OpenCollection");
+	layout_menu_add(lw, menu, "OpenRecent");
+	layout_menu_add_sep(menu);
+	layout_menu_add(lw, menu, "Search");
+	layout_menu_add(lw, menu, "FindDupes");
+	layout_menu_add(lw, menu, "PanView");
+	layout_menu_add_sep(menu);
+	layout_menu_add(lw, menu, "Print");
+	layout_menu_add(lw, menu, "NewFolder");
+	layout_menu_add_sep(menu);
+	layout_menu_add(lw, menu, "Copy");
+	layout_menu_add(lw, menu, "Move");
+	layout_menu_add(lw, menu, "Rename");
+	layout_menu_add(lw, menu, "Delete");
+	layout_menu_add_sep(menu);
+	layout_menu_add(lw, menu, "CloseWindow");
+	layout_menu_add(lw, menu, "Quit");
 
-	error = NULL;
-	if (!gtk_ui_manager_add_ui_from_string(lw->ui_manager, menu_ui_description, -1, &error))
+	/* Edit */
+	menu = layout_menu_add_menu(lw, menubar, "EditMenu");
+	for (i = 0; i < 10; i++)
 		{
-		g_message ("building menus failed: %s", error->message);
-		g_error_free (error);
-		exit (EXIT_FAILURE);
+		gchar *key = g_strdup_printf("Editor%d", i);
+		GtkWidget *item = layout_menu_add(lw, menu, key);
+		if (item) g_object_set_data(G_OBJECT(item), "edit_index", GINT_TO_POINTER(i));
+		g_free(key);
 		}
+	layout_menu_add_sep(menu);
+	submenu = layout_menu_add_menu(lw, menu, "AdjustMenu");
+	layout_menu_add(lw, submenu, "RotateCW");
+	layout_menu_add(lw, submenu, "RotateCCW");
+	layout_menu_add(lw, submenu, "Rotate180");
+	layout_menu_add(lw, submenu, "Mirror");
+	layout_menu_add(lw, submenu, "Flip");
+	layout_menu_add(lw, submenu, "Grayscale");
+	layout_menu_add(lw, menu, "Properties");
+	layout_menu_add_sep(menu);
+	layout_menu_add(lw, menu, "SelectAll");
+	layout_menu_add(lw, menu, "SelectNone");
+	layout_menu_add_sep(menu);
+	layout_menu_add(lw, menu, "Preferences");
+	layout_menu_add(lw, menu, "Maintenance");
+
+	/* View */
+	menu = layout_menu_add_menu(lw, menubar, "ViewMenu");
+	layout_menu_add(lw, menu, "ZoomIn");
+	layout_menu_add(lw, menu, "ZoomOut");
+	layout_menu_add(lw, menu, "Zoom100");
+	layout_menu_add(lw, menu, "ZoomFit");
+	layout_menu_add_sep(menu);
+	layout_menu_add_toggle(lw, menu, "Thumbnails");
+	radio_group = NULL;
+	layout_menu_add_radio(lw, menu, "ViewList", &radio_group);
+	layout_menu_add_radio(lw, menu, "ViewIcons", &radio_group);
+	layout_menu_add_sep(menu);
+	layout_menu_add_toggle(lw, menu, "FolderTree");
+	layout_menu_add(lw, menu, "FullScreen");
+	layout_menu_add_sep(menu);
+	layout_menu_add_toggle(lw, menu, "FloatTools");
+	layout_menu_add(lw, menu, "HideTools");
+	layout_menu_add_toggle(lw, menu, "HideToolbar");
+	layout_menu_add_sep(menu);
+	layout_menu_add_toggle(lw, menu, "SBarKeywords");
+	layout_menu_add_toggle(lw, menu, "SBarExif");
+	layout_menu_add_toggle(lw, menu, "SBarSort");
+	layout_menu_add_sep(menu);
+	layout_menu_add(lw, menu, "SlideShow");
+	layout_menu_add(lw, menu, "Refresh");
+
+	/* Help */
+	menu = layout_menu_add_menu(lw, menubar, "HelpMenu");
+	layout_menu_add(lw, menu, "HelpContents");
+	layout_menu_add(lw, menu, "HelpShortcuts");
+	layout_menu_add(lw, menu, "HelpNotes");
+	layout_menu_add_sep(menu);
+	layout_menu_add(lw, menu, "About");
+
+	gtk_widget_show(menubar);
+	lw->menu_bar = menubar;
 }
 
 void layout_actions_add_window(LayoutWindow *lw, GtkWidget *window)
 {
-	GtkAccelGroup *group;
-
-	if (!lw->ui_manager) return;
-
-	group = gtk_ui_manager_get_accel_group(lw->ui_manager);
-	gtk_window_add_accel_group(GTK_WINDOW(window), group);
+	if (!lw->accel_group) return;
+	gtk_window_add_accel_group(GTK_WINDOW(window), lw->accel_group);
 }
 
 GtkWidget *layout_actions_menu_bar(LayoutWindow *lw)
 {
-	return gtk_ui_manager_get_widget(lw->ui_manager, "/MainMenu");
+	return lw->menu_bar;
 }
 
 
@@ -1115,43 +1247,37 @@ GtkWidget *layout_button_bar(LayoutWindow *lw)
  *-----------------------------------------------------------------------------
  */
 
+static void layout_util_set_toggle(LayoutWindow *lw, const gchar *name, gboolean active)
+{
+	GtkWidget *item = g_hash_table_lookup(lw->menu_items, name);
+	if (item) gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item), active);
+}
+
 static void layout_util_sync_views(LayoutWindow *lw)
 {
-	GtkAction *action;
+	if (!lw->menu_items) return;
 
-	if (!lw->action_group) return;
-
-	action = gtk_action_group_get_action(lw->action_group, "FolderTree");
-	gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(action), lw->tree_view);
-
-	action = gtk_action_group_get_action(lw->action_group, "ViewIcons");
-	gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(action), lw->icon_view);
-
-	action = gtk_action_group_get_action(lw->action_group, "FloatTools");
-	gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(action), lw->tools_float);
-
-	action = gtk_action_group_get_action(lw->action_group, "SBarKeywords");
-	gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(action), lw->bar_info_enabled);
-
-	action = gtk_action_group_get_action(lw->action_group, "SBarExif");
-	gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(action), lw->bar_exif_enabled);
-
-	action = gtk_action_group_get_action(lw->action_group, "SBarSort");
-	gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(action), lw->bar_sort_enabled);
-
-	action = gtk_action_group_get_action(lw->action_group, "HideToolbar");
-	gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(action), lw->toolbar_hidden);
+	layout_util_set_toggle(lw, "FolderTree", lw->tree_view);
+	layout_util_set_toggle(lw, "ViewIcons", lw->icon_view);
+	layout_util_set_toggle(lw, "FloatTools", lw->tools_float);
+	layout_util_set_toggle(lw, "SBarKeywords", lw->bar_info_enabled);
+	layout_util_set_toggle(lw, "SBarExif", lw->bar_exif_enabled);
+	layout_util_set_toggle(lw, "SBarSort", lw->bar_sort_enabled);
+	layout_util_set_toggle(lw, "HideToolbar", lw->toolbar_hidden);
 }
 
 void layout_util_sync_thumb(LayoutWindow *lw)
 {
-	GtkAction *action;
+	GtkWidget *item;
 
-	if (!lw->action_group) return;
+	if (!lw->menu_items) return;
 
-	action = gtk_action_group_get_action(lw->action_group, "Thumbnails");
-	gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(action), lw->thumbs_enabled);
-	g_object_set(action, "sensitive", !lw->icon_view, NULL);
+	item = g_hash_table_lookup(lw->menu_items, "Thumbnails");
+	if (item)
+		{
+		gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item), lw->thumbs_enabled);
+		gtk_widget_set_sensitive(item, !lw->icon_view);
+		}
 
 	gtk_toggle_tool_button_set_active(GTK_TOGGLE_TOOL_BUTTON(lw->thumb_button), lw->thumbs_enabled);
 	gtk_widget_set_sensitive(lw->thumb_button, !lw->icon_view);
@@ -1424,7 +1550,7 @@ void layout_bars_new_selection(LayoutWindow *lw, gint count)
 
 GtkWidget *layout_bars_prepare(LayoutWindow *lw, GtkWidget *image)
 {
-	lw->utility_box = gtk_hbox_new(FALSE, PREF_PAD_GAP);
+	lw->utility_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_GAP);
 	gtk_box_pack_start(GTK_BOX(lw->utility_box), image, TRUE, TRUE, 0);
 	gtk_widget_show(image);
 

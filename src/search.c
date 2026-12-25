@@ -38,6 +38,7 @@
 #include "ui_tree_edit.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 #define DEF_SEARCH_WIDTH  700
@@ -802,7 +803,7 @@ static void search_result_thumb_height(SearchData *sd)
 
 	gtk_tree_view_column_set_fixed_width(column, (sd->thumb_enable) ? thumb_max_width : 4);
 
-	list = gtk_tree_view_column_get_cell_renderers(column);
+	list = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(column));
 	if (!list) return;
 	cell = list->data;
 	g_list_free(list);
@@ -1002,24 +1003,6 @@ static GtkWidget *search_result_menu(SearchData *sd, gint on_row, gint empty)
 	return menu;
 }
 
-static void search_result_menu_pos_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	SearchData *sd = data;
-	GtkTreePath *tpath;
-	gint cx, cy, cw, ch;
-
-	gtk_tree_view_get_cursor(GTK_TREE_VIEW(sd->result_view), &tpath, NULL);
-	if (!tpath) return;
-
-	tree_view_get_cell_clamped(GTK_TREE_VIEW(sd->result_view), tpath,
-				   SEARCH_COLUMN_NAME - 1, TRUE, &cx, &cy, &cw, &ch);
-	gtk_tree_path_free(tpath);
-	cy += ch;
-	popup_menu_position_clamp(menu, &cx, &cy, 0);
-	*x = cx;
-	*y = cy;
-}
-
 /*
  *-------------------------------------------------------------------
  * result list input
@@ -1051,7 +1034,7 @@ static gint search_result_press_cb(GtkWidget *widget, GdkEventButton *bevent, gp
 		GtkWidget *menu;
 
 		menu = search_result_menu(sd, (fd != NULL), (search_result_count(sd, NULL) == 0));
-		gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, bevent->button, bevent->time);
+		gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 		}
 
 	if (!fd) return FALSE;
@@ -1287,8 +1270,13 @@ static gint search_result_keypress_cb(GtkWidget *widget, GdkEventKey *event, gpo
 
 				sd->click_fd = fd;
 				menu = search_result_menu(sd, (fd != NULL), (search_result_count(sd, NULL) > 0));
-				gtk_menu_popup(GTK_MENU(menu), NULL, NULL,
-					       search_result_menu_pos_cb, sd, 0, GDK_CURRENT_TIME);
+				{
+			GtkTreePath *tpath;
+
+			gtk_tree_view_get_cursor(GTK_TREE_VIEW(sd->result_view), &tpath, NULL);
+			popup_menu_at_cell(menu, GTK_TREE_VIEW(sd->result_view), tpath, SEARCH_COLUMN_NAME - 1);
+			if (tpath) gtk_tree_path_free(tpath);
+			}
 				}
 				break;
 			default:
@@ -1361,7 +1349,7 @@ static void search_dnd_data_set(GtkWidget *widget, GdkDragContext *context,
 			break;
 		}
 
-	if (uri_text) gtk_selection_data_set(selection_data, selection_data->target,
+	if (uri_text) gtk_selection_data_set(selection_data, gtk_selection_data_get_target(selection_data),
 					     8, (guchar *)uri_text, length);
 	g_free(uri_text);
 }
@@ -2272,11 +2260,11 @@ static void menu_choice_set_visible(GtkWidget *widget, gint visible)
 {
 	if (visible)
 		{
-		if (!GTK_WIDGET_VISIBLE(widget)) gtk_widget_show(widget);
+		if (!gtk_widget_get_visible(widget)) gtk_widget_show(widget);
 		}
 	else
 		{
-		if (GTK_WIDGET_VISIBLE(widget)) gtk_widget_hide(widget);
+		if (gtk_widget_get_visible(widget)) gtk_widget_hide(widget);
 		}
 }
 
@@ -2439,7 +2427,7 @@ static GtkWidget *menu_choice(GtkWidget *box, GtkWidget **check, GtkWidget **men
 	GtkWidget *button;
 	GtkWidget *option;
 
-	base_box = gtk_hbox_new(FALSE, PREF_PAD_GAP);
+	base_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_GAP);
 	gtk_box_pack_start(GTK_BOX(box), base_box, FALSE, FALSE, 0);
 	gtk_widget_show(base_box);
 
@@ -2450,7 +2438,7 @@ static GtkWidget *menu_choice(GtkWidget *box, GtkWidget **check, GtkWidget **men
 	if (check) *check = button;
 	if (value) g_object_set_data(G_OBJECT(button), "check_var", value);
 
-	hbox = gtk_hbox_new(FALSE, PREF_PAD_SPACE);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 	gtk_box_pack_start(GTK_BOX(base_box), hbox, TRUE, TRUE, 0);
 	gtk_widget_show(hbox);
 
@@ -2559,7 +2547,6 @@ void search_new(const gchar *path, const gchar *example_file)
 
 	gtk_window_set_resizable(GTK_WINDOW(sd->window), TRUE);
 	gtk_window_set_title(GTK_WINDOW(sd->window), _("Image search - GQview"));
-	gtk_window_set_wmclass(GTK_WINDOW(sd->window), "search", "GQview");
 
 	geometry.min_width = 32;
 	geometry.min_height = 32;
@@ -2578,7 +2565,7 @@ void search_new(const gchar *path, const gchar *example_file)
 	g_signal_connect(G_OBJECT(sd->window), "key_press_event",
 			 G_CALLBACK(search_window_keypress_cb), sd);
 
-	vbox = gtk_vbox_new(FALSE, PREF_PAD_GAP);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, PREF_PAD_GAP);
 	gtk_container_set_border_width(GTK_CONTAINER(vbox), PREF_PAD_GAP);
 	gtk_container_add(GTK_CONTAINER(sd->window), vbox);
 	gtk_widget_show(vbox);
@@ -2620,7 +2607,7 @@ void search_new(const gchar *path, const gchar *example_file)
 			   G_CALLBACK(menu_choice_size_cb), sd);
 	sd->spin_size = menu_spin(hbox, 0, 1024*1024*1024, sd->search_size,
 				  G_CALLBACK(menu_choice_spin_cb), &sd->search_size);
-	hbox2 = gtk_hbox_new(FALSE, PREF_PAD_SPACE);
+	hbox2 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 	gtk_box_pack_start(GTK_BOX(hbox), hbox2, FALSE, FALSE, 0);
 	pref_label_new(hbox2, _("and"));
 	sd->spin_size_end = menu_spin(hbox2, 0, 1024*1024*1024, sd->search_size_end,
@@ -2635,7 +2622,7 @@ void search_new(const gchar *path, const gchar *example_file)
 	gtk_box_pack_start(GTK_BOX(hbox), sd->date_sel, FALSE, FALSE, 0);
 	gtk_widget_show(sd->date_sel);
 
-	hbox2 = gtk_hbox_new(FALSE, PREF_PAD_SPACE);
+	hbox2 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, PREF_PAD_SPACE);
 	gtk_box_pack_start(GTK_BOX(hbox), hbox2, FALSE, FALSE, 0);
 	pref_label_new(hbox2, _("and"));
 	sd->date_sel_end = date_selection_new();
@@ -2653,7 +2640,7 @@ void search_new(const gchar *path, const gchar *example_file)
 	pref_label_new(pad_box, "x");
 	sd->spin_height = menu_spin(pad_box, 0, 1000000, sd->search_height,
 				    G_CALLBACK(menu_choice_spin_cb), &sd->search_height);
-	hbox2 = gtk_hbox_new(FALSE, 2);
+	hbox2 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
 	gtk_box_pack_start(GTK_BOX(hbox), hbox2, FALSE, FALSE, 0);
 	pref_label_new(hbox2, _("and"));
 	pref_spacer(hbox2, PREF_PAD_SPACE - 2*2);

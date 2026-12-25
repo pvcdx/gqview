@@ -21,6 +21,7 @@
 
 #include <stdlib.h>
 #include "cellrenderericon.h"
+#include "gtk3compat.h"
 #include "intl.h"
 
 
@@ -39,17 +40,16 @@ static void gqv_cell_renderer_icon_class_init(GQvCellRendererIconClass *class);
 static void gqv_cell_renderer_icon_finalize(GObject *object);
 static void gqv_cell_renderer_icon_get_size(GtkCellRenderer	*cell,
 					    GtkWidget		*widget,
-					    GdkRectangle	*rectangle,
+					    const GdkRectangle	*rectangle,
 					    gint		*x_offset,
 					    gint		*y_offset,
 					    gint		*width,
 					    gint		*height);
 static void gqv_cell_renderer_icon_render(GtkCellRenderer	*cell,
-					   GdkWindow		*window,
+					   cairo_t		*cr,
 					   GtkWidget		*widget,
-					   GdkRectangle		*background_area,
-					   GdkRectangle		*cell_area,
-					   GdkRectangle		*expose_area,
+					   const GdkRectangle	*background_area,
+					   const GdkRectangle	*cell_area,
 					   GtkCellRendererState	flags);
 
 
@@ -101,8 +101,7 @@ gqv_cell_renderer_icon_get_type (void)
 static void
 gqv_cell_renderer_icon_init (GQvCellRendererIcon *cellicon)
 {
-	GTK_CELL_RENDERER(cellicon)->xpad = 2;
-	GTK_CELL_RENDERER(cellicon)->ypad = 2;
+	gtk_cell_renderer_set_padding(GTK_CELL_RENDERER(cellicon), 2, 2);
 }
 
 static void
@@ -139,18 +138,18 @@ gqv_cell_renderer_icon_class_init (GQvCellRendererIconClass *class)
 
 	g_object_class_install_property(object_class,
 					PROP_BACKGROUND_GDK,
-					g_param_spec_boxed("background_gdk",
+					g_param_spec_boxed("background_rgba",
 							_("Background color"),
-							_("Background color as a GdkColor"),
-							GDK_TYPE_COLOR,
+							_("Background color as a GdkRGBA"),
+							GDK_TYPE_RGBA,
 							G_PARAM_READWRITE));
 
 	g_object_class_install_property(object_class,
 					PROP_FOREGROUND_GDK,
-					g_param_spec_boxed("foreground_gdk",
+					g_param_spec_boxed("foreground_rgba",
 							_("Foreground color"),
-							_("Foreground color as a GdkColor"),
-							GDK_TYPE_COLOR,
+							_("Foreground color as a GdkRGBA"),
+							GDK_TYPE_RGBA,
 							G_PARAM_READWRITE));
 
 	g_object_class_install_property(object_class,
@@ -235,24 +234,26 @@ gqv_cell_renderer_icon_get_property(GObject	*object,
 		break;
 	case PROP_BACKGROUND_GDK:
 		{
-		GdkColor color;
+		GdkRGBA rgba;
 
-		color.red = cellicon->background.red;
-		color.green = cellicon->background.green;
-		color.blue = cellicon->background.blue;
+		rgba.red = cellicon->background.red / 65535.0;
+		rgba.green = cellicon->background.green / 65535.0;
+		rgba.blue = cellicon->background.blue / 65535.0;
+		rgba.alpha = 1.0;
 
-		g_value_set_boxed (value, &color);
+		g_value_set_boxed (value, &rgba);
 		}
 		break;
 	case PROP_FOREGROUND_GDK:
 		{
-		GdkColor color;
+		GdkRGBA rgba;
 
-		color.red = cellicon->foreground.red;
-		color.green = cellicon->foreground.green;
-		color.blue = cellicon->foreground.blue;
+		rgba.red = cellicon->foreground.red / 65535.0;
+		rgba.green = cellicon->foreground.green / 65535.0;
+		rgba.blue = cellicon->foreground.blue / 65535.0;
+		rgba.alpha = 1.0;
 
-		g_value_set_boxed (value, &color);
+		g_value_set_boxed (value, &rgba);
 		}
 		break;
 	case PROP_FOCUSED:
@@ -281,7 +282,7 @@ gqv_cell_renderer_icon_get_property(GObject	*object,
 
 static void
 set_bg_color (GQvCellRendererIcon *cellicon,
-	      GdkColor		  *color)
+	      GdkRGBA		  *color)
 {
 	if (color)
 		{
@@ -291,9 +292,9 @@ set_bg_color (GQvCellRendererIcon *cellicon,
 			g_object_notify(G_OBJECT(cellicon), "background_set");
 			}
 
-		cellicon->background.red = color->red;
-		cellicon->background.green = color->green;
-		cellicon->background.blue = color->blue;
+		cellicon->background.red = (guint16)(color->red * 65535.0 + 0.5);
+		cellicon->background.green = (guint16)(color->green * 65535.0 + 0.5);
+		cellicon->background.blue = (guint16)(color->blue * 65535.0 + 0.5);
 		}
 	else
 		{
@@ -306,7 +307,7 @@ set_bg_color (GQvCellRendererIcon *cellicon,
 }
 
 static void set_fg_color (GQvCellRendererIcon *cellicon,
-			  GdkColor	      *color)
+			  GdkRGBA	      *color)
 {
 	if (color)
 		{
@@ -316,9 +317,9 @@ static void set_fg_color (GQvCellRendererIcon *cellicon,
 			g_object_notify(G_OBJECT(cellicon), "foreground_set");
 			}
 
-		cellicon->foreground.red = color->red;
-		cellicon->foreground.green = color->green;
-		cellicon->foreground.blue = color->blue;
+		cellicon->foreground.red = (guint16)(color->red * 65535.0 + 0.5);
+		cellicon->foreground.green = (guint16)(color->green * 65535.0 + 0.5);
+		cellicon->foreground.blue = (guint16)(color->blue * 65535.0 + 0.5);
 		}
 	else
 		{
@@ -453,7 +454,7 @@ gqv_cell_renderer_icon_new(void)
 static void
 gqv_cell_renderer_icon_get_size(GtkCellRenderer *cell,
 				GtkWidget	*widget,
-				GdkRectangle	*cell_area,
+				const GdkRectangle	*cell_area,
 				gint		*x_offset,
 				gint		*y_offset,
 				gint		*width,
@@ -462,6 +463,11 @@ gqv_cell_renderer_icon_get_size(GtkCellRenderer *cell,
 	GQvCellRendererIcon *cellicon = (GQvCellRendererIcon *) cell;
 	gint calc_width;
 	gint calc_height;
+	gint xpad, ypad;
+	gfloat xalign, yalign;
+
+	gtk_cell_renderer_get_padding(cell, &xpad, &ypad);
+	gtk_cell_renderer_get_alignment(cell, &xalign, &yalign);
 
 	if (cellicon->fixed_width > 0)
 		{
@@ -494,8 +500,8 @@ gqv_cell_renderer_icon_get_size(GtkCellRenderer *cell,
 		calc_height += rect.height;
 		}
 
-	calc_width += (gint)cell->xpad * 2;
-	calc_height += (gint)cell->ypad * 2;
+	calc_width += (gint)xpad * 2;
+	calc_height += (gint)ypad * 2;
 
 	if (x_offset) *x_offset = 0;
 	if (y_offset) *y_offset = 0;
@@ -504,13 +510,13 @@ gqv_cell_renderer_icon_get_size(GtkCellRenderer *cell,
 		{
 		if (x_offset)
 			{
-			*x_offset = (cell->xalign * (cell_area->width - calc_width - 2 * cell->xpad));
-			*x_offset = MAX (*x_offset, 0) + cell->xpad;
+			*x_offset = (xalign * (cell_area->width - calc_width - 2 * xpad));
+			*x_offset = MAX (*x_offset, 0) + xpad;
 			}
 		if (y_offset)
 			{
-			*y_offset = (cell->yalign * (cell_area->height - calc_height - 2 * cell->ypad));
-			*y_offset = MAX (*y_offset, 0) + cell->ypad;
+			*y_offset = (yalign * (cell_area->height - calc_height - 2 * ypad));
+			*y_offset = MAX (*y_offset, 0) + ypad;
 			}
 		}
 
@@ -520,11 +526,10 @@ gqv_cell_renderer_icon_get_size(GtkCellRenderer *cell,
 
 static void
 gqv_cell_renderer_icon_render(GtkCellRenderer		*cell,
-			      GdkWindow			*window,
+			      cairo_t			*cr,
 			      GtkWidget			*widget,
-			      GdkRectangle		*background_area,
-			      GdkRectangle		*cell_area,
-			      GdkRectangle		*expose_area,
+			      const GdkRectangle	*background_area,
+			      const GdkRectangle	*cell_area,
 			      GtkCellRendererState	flags)
 
 {
@@ -532,7 +537,13 @@ gqv_cell_renderer_icon_render(GtkCellRenderer		*cell,
 	GdkPixbuf *pixbuf;
 	const gchar *text;
 	GdkRectangle cell_rect;
-	GtkStateType state;
+	GtkStyleContext *context;
+	GtkStateFlags sflags = GTK_STATE_FLAG_NORMAL;
+	gint xpad, ypad;
+	gfloat xalign, yalign;
+
+	gtk_cell_renderer_get_padding(cell, &xpad, &ypad);
+	gtk_cell_renderer_get_alignment(cell, &xalign, &yalign);
 
 	pixbuf = cellicon->pixbuf;
 	text = cellicon->text;
@@ -543,25 +554,21 @@ gqv_cell_renderer_icon_render(GtkCellRenderer		*cell,
 					&cell_rect.x, &cell_rect.y,
 					&cell_rect.width, &cell_rect.height);
 
-	cell_rect.x += cell->xpad;
-	cell_rect.y += cell->ypad;
-	cell_rect.width -= cell->xpad * 2;
-	cell_rect.height -= cell->ypad * 2;
+	cell_rect.x += xpad;
+	cell_rect.y += ypad;
+	cell_rect.width -= xpad * 2;
+	cell_rect.height -= ypad * 2;
 
 	if ((flags & GTK_CELL_RENDERER_SELECTED) == GTK_CELL_RENDERER_SELECTED)
 		{
-		if (GTK_WIDGET_HAS_FOCUS(widget))
-			state = GTK_STATE_SELECTED;
-		else
-			state = GTK_STATE_ACTIVE;
+		sflags = gtk_widget_has_focus(widget) ? GTK_STATE_FLAG_SELECTED : GTK_STATE_FLAG_ACTIVE;
 		}
 	else
 		{
-		if (GTK_WIDGET_STATE(widget) == GTK_STATE_INSENSITIVE)
-			state = GTK_STATE_INSENSITIVE;
-		else
-			state = GTK_STATE_NORMAL;
+		if (!gtk_widget_is_sensitive(widget)) sflags = GTK_STATE_FLAG_INSENSITIVE;
 		}
+
+	context = gtk_widget_get_style_context(widget);
 
 	if (pixbuf)
 		{
@@ -575,28 +582,21 @@ gqv_cell_renderer_icon_render(GtkCellRenderer		*cell,
 
 		if (cellicon->fixed_height > 0)
 			{
-			pix_rect.y = cell_area->y + cell->ypad + (cellicon->fixed_height - pix_rect.height) / 2;
+			pix_rect.y = cell_area->y + ypad + (cellicon->fixed_height - pix_rect.height) / 2;
 			}
 		else
 			{
 			pix_rect.y = cell_area->y + cell_rect.y;
 			}
 
-		if (gdk_rectangle_intersect(cell_area, &pix_rect, &draw_rect) &&
-		    gdk_rectangle_intersect(expose_area, &draw_rect, &draw_rect))
+		if (gdk_rectangle_intersect(cell_area, &pix_rect, &draw_rect))
 			{
-			gdk_draw_pixbuf(window,
-					widget->style->black_gc,
-					pixbuf,
-					/* pixbuf 0, 0 is at pix_rect.x, pix_rect.y */
-					draw_rect.x - pix_rect.x,
-					draw_rect.y - pix_rect.y,
-					draw_rect.x,
-					draw_rect.y,
-					draw_rect.width,
-					draw_rect.height,
-					GDK_RGB_DITHER_NORMAL,
-					0, 0);
+			cairo_save(cr);
+			gdk_cairo_rectangle(cr, &draw_rect);
+			cairo_clip(cr);
+			gdk_cairo_set_source_pixbuf(cr, pixbuf, pix_rect.x, pix_rect.y);
+			cairo_paint(cr);
+			cairo_restore(cr);
 			}
 		}
 
@@ -612,32 +612,29 @@ gqv_cell_renderer_icon_render(GtkCellRenderer		*cell,
 
 		pix_rect.width = text_rect.width;
 		pix_rect.height = text_rect.height;
-		pix_rect.x = cell_area->x + cell->xpad + (cell_rect.width - text_rect.width + 1) / 2;
-		pix_rect.y = cell_area->y + cell->ypad + (cell_rect.height - text_rect.height);
+		pix_rect.x = cell_area->x + xpad + (cell_rect.width - text_rect.width + 1) / 2;
+		pix_rect.y = cell_area->y + ypad + (cell_rect.height - text_rect.height);
 
-		if (gdk_rectangle_intersect(cell_area, &pix_rect, &draw_rect) &&
-		    gdk_rectangle_intersect(expose_area, &draw_rect, &draw_rect))
+		if (gdk_rectangle_intersect(cell_area, &pix_rect, &draw_rect))
 			{
-			gtk_paint_layout(widget->style, window,
-					 state, TRUE,
-					 cell_area, widget,
-					 "cellrenderertext",
-					 pix_rect.x - text_rect.x, pix_rect.y,
-					 layout);
+			gtk_style_context_save(context);
+			gtk_style_context_set_state(context, sflags);
+			gtk_render_layout(context, cr, pix_rect.x - text_rect.x, pix_rect.y, layout);
+			gtk_style_context_restore(context);
 			}
 
 		g_object_unref(layout);
 		}
 
 	if (cellicon->focused &&
-	    GTK_WIDGET_HAS_FOCUS(widget))
+	    gtk_widget_has_focus(widget))
 		{
-		gtk_paint_focus(widget->style, window,
-				state,
-				cell_area, widget,
-				"cellrendererfocus",
-				cell_area->x, cell_area->y,
-				cell_area->width, cell_area->height);
+		gtk_style_context_save(context);
+		gtk_style_context_set_state(context, sflags);
+		gtk_render_focus(context, cr,
+				 cell_area->x, cell_area->y,
+				 cell_area->width, cell_area->height);
+		gtk_style_context_restore(context);
 		}
 }
 

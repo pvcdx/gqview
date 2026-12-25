@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "dupe.h"
 
 #include "cache.h"
@@ -36,6 +37,7 @@
 #include "ui_tree_edit.h"
 
 #include <gdk/gdkkeysyms.h> /* for keyboard values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 #include <math.h>
@@ -213,7 +215,7 @@ static void widget_set_cursor(GtkWidget *widget, gint icon)
 {
 	GdkCursor *cursor;
 
-	if (!widget->window) return;
+	if (!gtk_widget_get_window(widget)) return;
  
 	if (icon == -1)
 		{
@@ -221,12 +223,12 @@ static void widget_set_cursor(GtkWidget *widget, gint icon)
 		}
 	else
 		{
-		cursor = gdk_cursor_new (icon);
+		cursor = gdk_cursor_new_for_display(gdk_display_get_default(), icon);
 		}
  
-	gdk_window_set_cursor(widget->window, cursor);
+	gdk_window_set_cursor(gtk_widget_get_window(widget), cursor);
  
-	if (cursor) gdk_cursor_unref(cursor);
+	if (cursor) g_object_unref(cursor);
 }
 
 /*
@@ -1836,7 +1838,7 @@ static GtkWidget *dupe_display_label(GtkWidget *vbox, const gchar *description, 
 	GtkWidget *hbox;
 	GtkWidget *label;
 
-	hbox = gtk_hbox_new(FALSE, 10);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
 
 	label = gtk_label_new(description);
 	gtk_box_pack_start(GTK_BOX(hbox), label, FALSE, FALSE, 0);
@@ -1905,7 +1907,7 @@ static void dupe_display_stats(DupeWindow *dw, DupeItem *di)
 		gtk_box_pack_start(GTK_BOX(gd->vbox), image, FALSE, FALSE, 0);
 		gtk_widget_show(image);
 		
-		gdk_pixbuf_unref(pixbuf);
+		g_object_unref(pixbuf);
 		}
 	
 	gtk_widget_show(gd->dialog);
@@ -2265,7 +2267,7 @@ static gint dupe_listview_press_cb(GtkWidget *widget, GdkEventButton *bevent, gp
 			{
 			menu = dupe_menu_popup_second(dw, di);
 			}
-		gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, bevent->button, bevent->time);
+		gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 		}
 
 	if (!di) return FALSE;
@@ -2519,17 +2521,17 @@ static void dupe_second_set_toggle_cb(GtkWidget *widget, gpointer data)
 {
 	DupeWindow *dw = data;
 
-	dw->second_set = GTK_TOGGLE_BUTTON(widget)->active;
+	dw->second_set = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget));
 
 	if (dw->second_set)
 		{
 		dupe_second_update_status(dw);
-		gtk_table_set_col_spacings(GTK_TABLE(dw->table), PREF_PAD_GAP);
+		gq_table_set_col_spacings(dw->table, PREF_PAD_GAP);
 		gtk_widget_show(dw->second_vbox);
 		}
 	else
 		{
-		gtk_table_set_col_spacings(GTK_TABLE(dw->table), 0);
+		gq_table_set_col_spacings(dw->table, 0);
 		gtk_widget_hide(dw->second_vbox);
 		dupe_second_clear(dw);
 		}
@@ -2632,10 +2634,7 @@ static GdkColor *dupe_listview_color_shifted(GtkWidget *widget)
 
 	if (done != widget)
 		{
-		GtkStyle *style;
-
-		style = gtk_widget_get_style(widget);
-		memcpy(&color, &style->base[GTK_STATE_NORMAL], sizeof(color));
+		gq_widget_theme_color(widget, "theme_base_color", &color);
 		shift_color(&color, -1, 0);
 		done = widget;
 		}
@@ -2710,7 +2709,7 @@ static void dupe_listview_set_height(GtkWidget *listview, gint thumb)
 
 	gtk_tree_view_column_set_fixed_width(column, (thumb) ? thumb_max_width : 4);
 	
-	list = gtk_tree_view_column_get_cell_renderers(column);
+	list = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(column));
 	if (!list) return;
 	cell = list->data;
 	g_list_free(list);
@@ -2730,7 +2729,7 @@ static void dupe_window_show_thumb_cb(GtkWidget *widget, gpointer data)
 {
 	DupeWindow *dw = data;
 
-	dw->show_thumbs = GTK_TOGGLE_BUTTON(widget)->active;
+	dw->show_thumbs = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget));
 
 	if (dw->show_thumbs)
 		{
@@ -2759,33 +2758,6 @@ static void dupe_window_show_thumb_cb(GtkWidget *widget, gpointer data)
 	dupe_listview_set_height(dw->listview, dw->show_thumbs);
 }
 
-static void dupe_popup_menu_pos_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	GtkWidget *view = data;
-	GtkTreePath *tpath;
-	gint cx, cy, cw, ch;
-	gint column;
-
-	gtk_tree_view_get_cursor(GTK_TREE_VIEW(view), &tpath, NULL);
-	if (!tpath) return;
-
-	if (gtk_tree_view_get_column(GTK_TREE_VIEW(view), DUPE_COLUMN_NAME - 1) != NULL)
-		{
-		column = DUPE_COLUMN_NAME - 1;
-		}
-	else
-		{
-		/* dw->second_listview */
-		column = 0;
-		}
-	tree_view_get_cell_clamped(GTK_TREE_VIEW(view), tpath, column, TRUE, &cx, &cy, &cw, &ch);
-	gtk_tree_path_free(tpath);
-	cy += ch;
-	popup_menu_position_clamp(menu, &cx, &cy, 0);
-	*x = cx;
-	*y = cy;
-}
-
 static gint dupe_window_keypress_cb(GtkWidget *widget, GdkEventKey *event, gpointer data)
 {
 	DupeWindow *dw = data;
@@ -2797,7 +2769,7 @@ static gint dupe_window_keypress_cb(GtkWidget *widget, GdkEventKey *event, gpoin
 	GList *slist;
 	DupeItem *di = NULL;
 
-	on_second = GTK_WIDGET_HAS_FOCUS(dw->second_listview);
+	on_second = gtk_widget_has_focus(dw->second_listview);
 
 	if (on_second)
 		{
@@ -2968,16 +2940,26 @@ static gint dupe_window_keypress_cb(GtkWidget *widget, GdkEventKey *event, gpoin
 					GtkWidget *menu;
 
 					menu = dupe_menu_popup_main(dw, di);
-					gtk_menu_popup(GTK_MENU(menu), NULL, NULL,
-						       dupe_popup_menu_pos_cb, listview, 0, GDK_CURRENT_TIME);
+					{
+			GtkTreePath *tpath;
+
+			gtk_tree_view_get_cursor(GTK_TREE_VIEW(dw->listview), &tpath, NULL);
+			popup_menu_at_cell(menu, GTK_TREE_VIEW(dw->listview), tpath, DUPE_COLUMN_NAME - 1);
+			if (tpath) gtk_tree_path_free(tpath);
+			}
 					}
 				else
 					{
 					GtkWidget *menu;
 
 					menu = dupe_menu_popup_second(dw, di);
-					gtk_menu_popup(GTK_MENU(menu), NULL, NULL,
-						       dupe_popup_menu_pos_cb, listview, 0, GDK_CURRENT_TIME);
+					{
+			GtkTreePath *tpath;
+
+			gtk_tree_view_get_cursor(GTK_TREE_VIEW(dw->second_listview), &tpath, NULL);
+			popup_menu_at_cell(menu, GTK_TREE_VIEW(dw->second_listview), tpath, 0);
+			if (tpath) gtk_tree_path_free(tpath);
+			}
 					}
 				break;
 			default:
@@ -3074,7 +3056,6 @@ DupeWindow *dupe_window_new(DupeMatchType match_mask)
 
 	gtk_window_set_resizable(GTK_WINDOW(dw->window), TRUE);
 	gtk_window_set_title(GTK_WINDOW(dw->window), _("Find duplicates - GQview"));
-        gtk_window_set_wmclass(GTK_WINDOW(dw->window), "dupe", "GQview");
         gtk_container_set_border_width (GTK_CONTAINER (dw->window), 0);
 
         g_signal_connect(G_OBJECT(dw->window), "delete_event",
@@ -3082,18 +3063,18 @@ DupeWindow *dupe_window_new(DupeMatchType match_mask)
 	g_signal_connect(G_OBJECT(dw->window), "key_press_event",
 			 G_CALLBACK(dupe_window_keypress_cb), dw);
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_add(GTK_CONTAINER(dw->window), vbox);
 	gtk_widget_show(vbox);
 
-	dw->table = gtk_table_new(1, 3, FALSE);
+	dw->table = gq_table_new(1, 3, FALSE);
 	gtk_box_pack_start(GTK_BOX(vbox), dw->table, TRUE, TRUE, 0);
 	gtk_widget_show(dw->table);
 
 	scrolled = gtk_scrolled_window_new(NULL, NULL);
 	gtk_scrolled_window_set_shadow_type(GTK_SCROLLED_WINDOW(scrolled), GTK_SHADOW_IN);
 	gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
-	gtk_table_attach_defaults(GTK_TABLE(dw->table), scrolled, 0, 2, 0, 1);
+	gq_table_attach_defaults(dw->table, scrolled, 0, 2, 0, 1);
         gtk_widget_show(scrolled);
 
 	store = gtk_list_store_new(9, G_TYPE_POINTER, G_TYPE_STRING, GDK_TYPE_PIXBUF,
@@ -3118,16 +3099,16 @@ DupeWindow *dupe_window_new(DupeMatchType match_mask)
 	gtk_container_add(GTK_CONTAINER(scrolled), dw->listview);
 	gtk_widget_show(dw->listview);
 
-	dw->second_vbox = gtk_vbox_new(FALSE, 0);
-	gtk_table_attach_defaults(GTK_TABLE(dw->table), dw->second_vbox, 2, 3, 0, 1);
+	dw->second_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+	gq_table_attach_defaults(dw->table, dw->second_vbox, 2, 3, 0, 1);
 	if (dw->second_set)
 		{
-		gtk_table_set_col_spacings(GTK_TABLE(dw->table), PREF_PAD_GAP);
+		gq_table_set_col_spacings(dw->table, PREF_PAD_GAP);
 		gtk_widget_show(dw->second_vbox);
 		}
 	else
 		{
-		gtk_table_set_col_spacings(GTK_TABLE(dw->table), 0);
+		gq_table_set_col_spacings(dw->table, 0);
 		}
 
 	scrolled = gtk_scrolled_window_new(NULL, NULL);
@@ -3180,7 +3161,7 @@ DupeWindow *dupe_window_new(DupeMatchType match_mask)
 	gtk_box_pack_end(GTK_BOX(status_box), button, FALSE, FALSE, PREF_PAD_SPACE);
 	gtk_widget_show(button);
 
-	status_box = gtk_hbox_new(FALSE, 0);
+	status_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
         gtk_box_pack_start(GTK_BOX(vbox), status_box, FALSE, FALSE, 0);
         gtk_widget_show(status_box);
 
@@ -3349,7 +3330,7 @@ static void dupe_dnd_data_set(GtkWidget *widget, GdkDragContext *context,
 			break;
 		}
 
-	if (uri_text) gtk_selection_data_set(selection_data, selection_data->target,
+	if (uri_text) gtk_selection_data_set(selection_data, gtk_selection_data_get_target(selection_data),
 					     8, (guchar *)uri_text, length);
 	g_free(uri_text);
 }
@@ -3372,10 +3353,10 @@ static void dupe_dnd_data_get(GtkWidget *widget, GdkDragContext *context,
 	switch (info)
 		{
 		case TARGET_APP_COLLECTION_MEMBER:
-			collection_from_dnd_data((gchar *)selection_data->data, &list, NULL);
+			collection_from_dnd_data((gchar *)gtk_selection_data_get_data(selection_data), &list, NULL);
 			break;
 		case TARGET_URI_LIST:
-			list = uri_list_from_text((gchar *)selection_data->data, TRUE);
+			list = uri_list_from_text((gchar *)gtk_selection_data_get_data(selection_data), TRUE);
 			work = list;
 			while(work)
 				{
@@ -3383,7 +3364,7 @@ static void dupe_dnd_data_get(GtkWidget *widget, GdkDragContext *context,
 					{
 					GtkWidget *menu;
 					menu = dupe_confirm_dir_list(dw, list);
-					gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL, 0, time);
+					popup_menu_at_pointer(menu, dw->listview);
 					return;
 					}
 				work = work->next;

@@ -53,6 +53,8 @@
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <gdk-pixbuf/gdk-pixbuf-loader.h>
 
+#include "gtk3compat.h"	/* GTK2->GTK3 compat shims + stock-id redefines (after gtk.h) */
+
 #include "typedefs.h"
 
 /*

@@ -98,8 +98,6 @@ static void pixbuf_draw_rect(GdkPixbuf *pixbuf, gint x, gint y, gint w, gint h, 
 
 void dnd_set_drag_icon(GtkWidget *widget, GdkDragContext *context, GdkPixbuf *pixbuf, gint items)
 {
-		GdkPixmap *pixmap;
-		GdkBitmap *mask;
 		GdkPixbuf *dest;
 		gint w, h;
 		gint sw, sh;
@@ -150,19 +148,36 @@ void dnd_set_drag_icon(GtkWidget *widget, GdkDragContext *context, GdkPixbuf *pi
 			pixbuf_draw_rect(dest, x, y, lw, lh, 128);
 			}
 
-		gdk_pixbuf_render_pixmap_and_mask(dest, &pixmap, &mask, 128);
-		g_object_unref(dest);
-
 		if (layout)
 			{
-			gdk_draw_layout(pixmap, widget->style->black_gc, x+1, y+1, layout);
-			gdk_draw_layout(pixmap, widget->style->white_gc, x, y, layout);
+			/* GTK3: composite the item-count text onto the icon pixbuf via Cairo */
+			cairo_surface_t *surface;
+			cairo_t *cr;
+			GdkPixbuf *final;
+
+			surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+			cr = cairo_create(surface);
+			gdk_cairo_set_source_pixbuf(cr, dest, 0, 0);
+			cairo_paint(cr);
+
+			cairo_set_source_rgb(cr, 0, 0, 0);
+			cairo_move_to(cr, x + 1, y + 1);
+			pango_cairo_show_layout(cr, layout);
+			cairo_set_source_rgb(cr, 1, 1, 1);
+			cairo_move_to(cr, x, y);
+			pango_cairo_show_layout(cr, layout);
+
+			cairo_destroy(cr);
+			final = gdk_pixbuf_get_from_surface(surface, 0, 0, w, h);
+			cairo_surface_destroy(surface);
+
+			g_object_unref(dest);
+			dest = final;
 
 			g_object_unref(G_OBJECT(layout));
 			}
 
-		gtk_drag_set_icon_pixmap(context, gtk_widget_get_colormap(widget), pixmap, mask, -8, -6);
+		gtk_drag_set_icon_pixbuf(context, dest, -8, -6);
 
-		g_object_unref(pixmap);
-		if (mask) g_object_unref(mask);
+		g_object_unref(dest);
 }

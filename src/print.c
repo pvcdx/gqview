@@ -11,6 +11,7 @@
 
 
 #include "gqview.h"
+#include "gtk3compat.h"
 #include "print.h"
 
 #include "filelist.h"
@@ -1996,7 +1997,7 @@ static void print_job_throw_error(PrintWindow *pw, const gchar *message)
 	GtkWidget *label;
 	gchar *buf;
 
-	if (GTK_WIDGET_VISIBLE(pw->dialog->dialog)) parent = pw->dialog->dialog;
+	if (gtk_widget_get_visible(pw->dialog->dialog)) parent = pw->dialog->dialog;
 
 	gd = generic_dialog_new(_("Printing error"), "GQview", "print_warning",
 				parent, TRUE, NULL, NULL);
@@ -2008,7 +2009,7 @@ static void print_job_throw_error(PrintWindow *pw, const gchar *message)
 
 	group = pref_group_new(gd->vbox, FALSE, _("Details"), GTK_ORIENTATION_VERTICAL);
 	label = pref_label_new(group, message);
-	gtk_misc_set_alignment(GTK_MISC(label), 0.0, 0.5);
+	gtk_label_set_xalign(GTK_LABEL(label), 0.0); gtk_label_set_yalign(GTK_LABEL(label), 0.5);
 
 	gtk_widget_show(gd->dialog);
 }
@@ -2083,7 +2084,6 @@ static void print_job_render_image_loader_done(ImageLoader *il, gpointer data)
 		gdouble sw, sh;
 		gdouble dw, dh;
 		gdouble x, y, w, h;
-		gdouble scale;
 		gdouble offx, offy;
 
 		sw = (gdouble)gdk_pixbuf_get_width(pixbuf);
@@ -2096,13 +2096,11 @@ static void print_job_render_image_loader_done(ImageLoader *il, gpointer data)
 			{
 			w = dw;
 			h = dw / sw * sh;
-			scale = w / sw;
 			}
 		else
 			{
 			h = dh;
 			w = dh / sh *sw;
-			scale = h / sh;
 			}
 
 		if (pw->image_scale >= 5)
@@ -2212,7 +2210,6 @@ static void print_job_render_proof_loader_done(ImageLoader *il, gpointer data)
 	gdouble w, h;
 	gdouble proof_w, proof_h;
 	gdouble icon_w, icon_h;
-	gdouble scale;
 	gint success = TRUE;
 
 	if (pw->proof_columns < 1 || pw->proof_rows < 1)
@@ -2234,13 +2231,11 @@ static void print_job_render_proof_loader_done(ImageLoader *il, gpointer data)
 		{
 		icon_w = pw->proof_width;
 		icon_h = pw->proof_width / w * h;
-		scale = icon_w / w;
 		}
 	else
 		{
 		icon_h = pw->proof_height;
 		icon_w = pw->proof_height / h * w;
-		scale = icon_h / h;
 		}
 
 	y = pw->proof_position / pw->proof_columns;
@@ -2505,7 +2500,7 @@ static void print_job_close(PrintWindow *pw, gint error)
 		pw->job_pixbuf = NULL;
 		}
 
-	if (pw->dialog && !GTK_WIDGET_VISIBLE(pw->dialog->dialog))
+	if (pw->dialog && !gtk_widget_get_visible(pw->dialog->dialog))
 		{
 		g_idle_add_full(G_PRIORITY_HIGH_IDLE, print_job_close_finish_cb, pw, NULL);
 		}
@@ -2673,11 +2668,11 @@ static GtkWidget *print_combo_menu(const gchar *text[], gint count, gint preferr
 	GtkWidget *combo;
 	gint i;
 
-	combo = gtk_combo_box_new_text();
+	combo = gtk_combo_box_text_new();
 
 	for (i = 0 ; i < count; i++)
 		{
-		gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _(text[i]));
+		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _(text[i]));
 		}
 
 	if (preferred >= 0 && preferred < count)
@@ -2705,19 +2700,19 @@ static GtkWidget *print_paper_menu(GtkWidget *table, gint column, gint row,
 
 	pref_table_label(table, column, row, (_("Format:")), 1.0);
 
-	combo = gtk_combo_box_new_text();
+	combo = gtk_combo_box_text_new();
 
 	i = 0;
 	while (print_paper_sizes[i].description)
 		{
-		gtk_combo_box_append_text(GTK_COMBO_BOX(combo), _(print_paper_sizes[i].description));
+		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), _(print_paper_sizes[i].description));
 		i++;
 		}
 
 	gtk_combo_box_set_active(GTK_COMBO_BOX(combo), preferred);
 	if (func) g_signal_connect(G_OBJECT(combo), "changed", func, data);
 
-	gtk_table_attach(GTK_TABLE(table), combo, column + 1, column + 2, row, row + 1,
+	gq_table_attach(table, combo, column + 1, column + 2, row, row + 1,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(combo);
 
@@ -2782,7 +2777,7 @@ static GtkWidget *print_paper_units_menu(GtkWidget *table, gint column, gint row
 
 	combo = print_combo_menu(print_paper_units, PAPER_UNIT_COUNT, units, func, data);
 
-	gtk_table_attach(GTK_TABLE(table), combo, column + 1, column + 2, row, row + 1,
+	gq_table_attach(table, combo, column + 1, column + 2, row, row + 1,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(combo);
 
@@ -2826,7 +2821,7 @@ static GtkWidget *print_paper_orientation_menu(GtkWidget *table, gint column, gi
 
 	combo = print_combo_menu(print_paper_orientation, PAPER_ORIENTATION_COUNT, preferred, func, data);
 
-	gtk_table_attach(GTK_TABLE(table), combo, column + 1, column + 2, row, row + 1,
+	gq_table_attach(table, combo, column + 1, column + 2, row, row + 1,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(combo);
 
@@ -2958,7 +2953,7 @@ static GtkWidget *print_output_menu(GtkWidget *table, gint column, gint row,
 
 	combo = print_combo_menu(print_output_text, PRINT_OUTPUT_COUNT, preferred, func, data);
 
-	gtk_table_attach(GTK_TABLE(table), combo, column + 1, column + 2, row, row + 1,
+	gq_table_attach(table, combo, column + 1, column + 2, row, row + 1,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(combo);
 
@@ -2986,7 +2981,7 @@ static void print_custom_entry_set(PrintWindow *pw, GtkWidget *combo)
 		work = work->next;
 
 		buf = g_strdup_printf(PRINT_LPR_CUSTOM, name);
-		gtk_combo_box_append_text(GTK_COMBO_BOX(combo), buf);
+		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), buf);
 		g_free(buf);
 		}
 	path_list_free(list);
@@ -3057,7 +3052,7 @@ static GtkWidget *print_output_format_menu(GtkWidget * table, gint column, gint 
 
 	combo = print_combo_menu(print_file_format_text, PRINT_FILE_COUNT, preferred, func, data);
 
-	gtk_table_attach(GTK_TABLE(table), combo, column, column + 1, row, row + 1,
+	gq_table_attach(table, combo, column, column + 1, row, row + 1,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(combo);
 
@@ -3117,7 +3112,7 @@ static GtkWidget *print_output_dpi_menu(GtkWidget * table, gint column, gint row
 	gtk_cell_layout_pack_start(GTK_CELL_LAYOUT(combo), renderer, TRUE);
 	gtk_cell_layout_set_attributes(GTK_CELL_LAYOUT(combo), renderer, "text", 0, NULL);
 
-	gtk_table_attach(GTK_TABLE(table), combo, column, column + 1, row, row + 1,
+	gq_table_attach(table, combo, column, column + 1, row, row + 1,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(combo);
 
@@ -3365,7 +3360,7 @@ void print_window_new(const gchar *path, GList *selection, GList *list, GtkWidge
 
 	/* layout tab */
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_set_border_width(GTK_CONTAINER(vbox), PREF_PAD_BORDER);
 	gtk_widget_show(vbox);
 	label = gtk_label_new(_("Layout"));
@@ -3400,7 +3395,7 @@ void print_window_new(const gchar *path, GList *selection, GList *list, GtkWidge
 
 	/* text tab */
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_set_border_width(GTK_CONTAINER(vbox), PREF_PAD_BORDER);
 	gtk_widget_show(vbox);
 	label = gtk_label_new(_("Text"));
@@ -3410,7 +3405,7 @@ void print_window_new(const gchar *path, GList *selection, GList *list, GtkWidge
 
 	/* paper tab */
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_set_border_width(GTK_CONTAINER(vbox), PREF_PAD_BORDER);
 	gtk_widget_show(vbox);
 	label = gtk_label_new(_("Paper"));
@@ -3453,7 +3448,7 @@ void print_window_new(const gchar *path, GList *selection, GList *list, GtkWidge
 
 	/* printer tab */
 
-	vbox = gtk_vbox_new(FALSE, 0);
+	vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_container_set_border_width(GTK_CONTAINER(vbox), PREF_PAD_BORDER);
 	gtk_widget_show(vbox);
 	label = gtk_label_new(_("Printer"));
@@ -3465,7 +3460,7 @@ void print_window_new(const gchar *path, GList *selection, GList *list, GtkWidge
 	label = pref_table_label(table, 0, 1, _("Custom printer:"), 1.0);
 	combo = history_combo_new(&pw->custom_entry, NULL, "print_custom", -1);
 	print_custom_entry_set(pw, combo);
-	gtk_table_attach(GTK_TABLE(table), combo, 1, 2, 1, 2,
+	gq_table_attach(table, combo, 1, 2, 1, 2,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(combo);
 
@@ -3474,7 +3469,7 @@ void print_window_new(const gchar *path, GList *selection, GList *list, GtkWidge
 	label = pref_table_label(table, 0, 2, _("File:"), 1.0);
 	combo = tab_completion_new_with_history(&pw->path_entry, NULL, "print_path", -1, NULL, pw);
 	tab_completion_add_select_button(pw->path_entry, NULL, FALSE);
-	gtk_table_attach(GTK_TABLE(table), combo, 1, 2, 2, 3,
+	gq_table_attach(table, combo, 1, 2, 2, 3,
 			 GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 0, 0);
 	gtk_widget_show(combo);
 

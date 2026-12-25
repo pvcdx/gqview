@@ -23,9 +23,11 @@
 
 #include <gdk/gdk.h>
 #include <gtk/gtk.h>
+#include "gtk3compat.h"
 #include <gdk-pixbuf/gdk-pixbuf.h>
 
 #include "ui_tabcomp.h"
+#include "pixbuf_util.h"
 
 #include "ui_bookmark.h"
 #include "ui_fileops.h"
@@ -33,6 +35,7 @@
 #include "ui_utildlg.h"
 
 #include <gdk/gdkkeysyms.h> /* for key values */
+#include <gdk/gdkkeysyms-compat.h>
 
 
 /* define this to enable a pop-up menu that shows possible matches
@@ -202,7 +205,7 @@ static gint tab_completion_popup_key_press(GtkWidget *widget, GdkEventKey *event
 		/*close the menu */
 		gtk_menu_popdown(GTK_MENU(widget));
 		/* doing this does not emit the "selection done" signal, unref it ourselves */
-		gtk_widget_unref(widget);
+		g_object_unref(widget);
 			
 		return TRUE;
 		}
@@ -229,57 +232,10 @@ static void tab_completion_popup_cb(GtkWidget *widget, gpointer data)
 	tab_completion_emit_tab_signal(td);
 }
 
-static void tab_completion_popup_pos_cb(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, gpointer data)
-{
-	TabCompData *td = data;
-	gint height;
-	PangoLayout *layout;
-	PangoRectangle strong_pos, weak_pos;
-	gint length;
-	gint xoffset, yoffset;
-	GtkRequisition req;
-	GdkScreen *screen;
-	gint monitor_num;
-	GdkRectangle monitor;
-
-	gdk_window_get_origin(td->entry->window, x, y);
-
-	screen = gtk_widget_get_screen(GTK_WIDGET(menu));
-	monitor_num = gdk_screen_get_monitor_at_window(screen, td->entry->window);
-	gdk_screen_get_monitor_geometry(screen, monitor_num, &monitor);
-
-	gtk_widget_size_request(GTK_WIDGET(menu), &req);
-
-	length = strlen(gtk_entry_get_text(GTK_ENTRY(td->entry)));
-	gtk_entry_get_layout_offsets(GTK_ENTRY(td->entry), &xoffset, &yoffset);
-
-	layout = gtk_entry_get_layout(GTK_ENTRY(td->entry));
-	pango_layout_get_cursor_pos(layout, length, &strong_pos, &weak_pos);
-
-	*x += strong_pos.x / PANGO_SCALE + xoffset;
-
-	height = MIN(td->entry->requisition.height, td->entry->allocation.height);
-
-	if (req.height > monitor.y + monitor.height - *y - height &&
-	    *y - monitor.y >  monitor.y + monitor.height - *y)
-		{
-		height = MIN(*y - monitor.y, req.height);
-		gtk_widget_set_size_request(GTK_WIDGET(menu), -1, height);
-		*y -= height;
-		}
-	else
-		{
-		*y += height;
-		}
-}
-
 static void tab_completion_popup_list(TabCompData *td, GList *list)
 {
 	GtkWidget *menu;
 	GList *work;
-	GdkEvent *event;
-	guint32 etime;
-	gint ebutton;
 	gint count = 0;
 
 	if (!list) return;
@@ -311,30 +267,7 @@ static void tab_completion_popup_list(TabCompData *td, GList *list)
 	g_signal_connect(G_OBJECT(menu), "key_press_event",
 			 G_CALLBACK(tab_completion_popup_key_press), td);
 
-	/* peek at the current event to get the time, etc. */
-	event = gtk_get_current_event();
-
-	if (event && event->type == GDK_BUTTON_RELEASE)
-		{
-		ebutton = event->button.button;
-		}
-	else
-		{
-		ebutton = 0;
-		}
-
-	if (event)
-		{
-		etime = gdk_event_get_time(event);
-		gdk_event_free(event);
-		}
-	else
-		{
-		etime = 0;
-		}
-
-	gtk_menu_popup(GTK_MENU(menu), NULL, NULL,
-		       tab_completion_popup_pos_cb, td, ebutton, etime);
+	popup_menu_at_widget(menu, td->entry, FALSE);
 }
 
 #ifndef CASE_SORT
@@ -588,7 +521,7 @@ static void tab_completion_button_pressed(GtkWidget *widget, gpointer data)
 
 	if (!td) return;
 
-	if (!GTK_WIDGET_HAS_FOCUS(entry))
+	if (!gtk_widget_has_focus(entry))
 		{
 		gtk_widget_grab_focus(entry);
 		}
@@ -603,14 +536,14 @@ static void tab_completion_button_size_allocate(GtkWidget *button, GtkAllocation
 {
 	GtkWidget *parent = data;
 
-	if (allocation->height > parent->allocation.height)
+	if (allocation->height > gq_widget_allocation(parent).height)
 		{
 		GtkAllocation button_allocation;
 
-		button_allocation = button->allocation;
-		button_allocation.height = parent->allocation.height;
-		button_allocation.y = parent->allocation.y +
-			(parent->allocation.height - parent->allocation.height) / 2;
+		button_allocation = gq_widget_allocation(button);
+		button_allocation.height = gq_widget_allocation(parent).height;
+		button_allocation.y = gq_widget_allocation(parent).y +
+			(gq_widget_allocation(parent).height - gq_widget_allocation(parent).height) / 2;
 		gtk_widget_size_allocate(button, &button_allocation);
 		}
 }
@@ -622,15 +555,15 @@ static GtkWidget *tab_completion_create_complete_button(GtkWidget *entry, GtkWid
 	GdkPixbuf *pixbuf;
 
 	button = gtk_button_new();
-	GTK_WIDGET_UNSET_FLAGS(button, GTK_CAN_FOCUS);
+	gtk_widget_set_can_focus(button, FALSE);
 	g_signal_connect(G_OBJECT(button), "size_allocate",
 			 G_CALLBACK(tab_completion_button_size_allocate), parent);
 	g_signal_connect(G_OBJECT(button), "clicked",
 			 G_CALLBACK(tab_completion_button_pressed), entry);
 
-	pixbuf = gdk_pixbuf_new_from_inline(-1, icon_tabcomp, FALSE, NULL);
+	pixbuf = pixbuf_new_from_pixdata(icon_tabcomp);
 	icon = gtk_image_new_from_pixbuf(pixbuf);
-	gdk_pixbuf_unref(pixbuf);
+	g_object_unref(pixbuf);
 	gtk_container_add(GTK_CONTAINER(button), icon);
 	gtk_widget_show(icon);
 
@@ -655,13 +588,13 @@ GtkWidget *tab_completion_new_with_history(GtkWidget **entry, const gchar *text,
 	TabCompData *td;
 	gint n = 0;
 
-	box = gtk_hbox_new(FALSE, 0);
+	box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 
-	combo = gtk_combo_box_entry_new_text();
+	combo = gtk_combo_box_text_new_with_entry();
 	gtk_box_pack_start(GTK_BOX(box), combo, TRUE, TRUE, 0);
 	gtk_widget_show(combo);
 
-	combo_entry = GTK_BIN(combo)->child;
+	combo_entry = gtk_bin_get_child(GTK_BIN(combo));
 #if 0
 	gtk_combo_set_case_sensitive(GTK_COMBO(combo), TRUE);
 	gtk_combo_set_use_arrows(GTK_COMBO(combo), FALSE);
@@ -686,7 +619,7 @@ GtkWidget *tab_completion_new_with_history(GtkWidget **entry, const gchar *text,
 	work = history_list_get_by_key(history_key);
 	while (work)
 		{
-		gtk_combo_box_append_text(GTK_COMBO_BOX(combo), (gchar *)work->data);
+		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), (gchar *)work->data);
 		work = work->next;
 		n++;
 		}
@@ -702,6 +635,12 @@ GtkWidget *tab_completion_new_with_history(GtkWidget **entry, const gchar *text,
 
 	if (entry) *entry = combo_entry;
 	return box;
+}
+
+GtkWidget *tab_completion_get_combo(GtkWidget *entry)
+{
+	TabCompData *td = g_object_get_data(G_OBJECT(entry), "tab_completion_data");
+	return (td) ? td->combo : NULL;
 }
 
 const gchar *tab_completion_set_to_last_history(GtkWidget *entry)
@@ -742,7 +681,7 @@ void tab_completion_append_to_history(GtkWidget *entry, const gchar *path)
 	work = history_list_get_by_key(td->history_key);
 	while (work)
 		{
-		gtk_combo_box_append_text(GTK_COMBO_BOX(td->combo), (gchar *)work->data);
+		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(td->combo), (gchar *)work->data);
 		work = work->next;
 		}
 }
@@ -754,7 +693,7 @@ GtkWidget *tab_completion_new(GtkWidget **entry, const gchar *text,
 	GtkWidget *button;
 	GtkWidget *newentry;
 
-	hbox = gtk_hbox_new(FALSE, 0);
+	hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 
 	newentry = gtk_entry_new();
 	if (text) gtk_entry_set_text(GTK_ENTRY(newentry), text);
