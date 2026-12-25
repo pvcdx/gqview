@@ -11,6 +11,7 @@
 	* Play animated GIF and WebP images.
 	* Add a histogram that is shown on the image, with the G key or in the
 	  View menu.
+	* Draw the separators in right click menus, they were empty gaps.
 
 Fri Dec 25 2026  GQview 2.2.0
 
