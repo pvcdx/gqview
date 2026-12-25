@@ -12,6 +12,8 @@ Fri Dec 25 2026  GQview 2.2.0
 	  the EXIF data that older ImageMagick versions store as text in PNG.
 	* EXIF data and color profiles are read from AVIF and HEIC files. When
 	  such a file only names its color space, a matching profile is made.
+	* HDR images (PQ and HLG) in AVIF and HEIC files are tone mapped, also
+	  for thumbnails and printing. Files named .hif are shown.
 	* "Set as wallpaper" is removed, GTK3 has no current way to do it.
 	* Shortcuts can no longer be changed by pressing a key over a menu item,
 	  GTK3 dropped that. Edit ~/.gqview/accels while GQview is not running;
