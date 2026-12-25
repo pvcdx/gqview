@@ -403,7 +403,7 @@ static void image_post_process(ImageWindow *imd, gint clamp)
 		exif = exif_read(imd->image_path, (imd->color_profile_enable && imd->color_profile_use_image));
 		}
 
-	if (exif_rotate_enable && exif)
+	if (exif_rotate_enable && exif && !exif->upright)
 		{
 		gint orientation;
 
