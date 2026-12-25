@@ -5,6 +5,8 @@
 	* Find duplicates: add "Ignore rotation", for images turned by 90, 180 or
 	  270 degrees. The image fingerprint now covers all of the image, saved
 	  ones from older versions are made again.
+	* Add a histogram that is shown on the image, with the G key or in the
+	  View menu.
 
 Fri Dec 25 2026  GQview 2.2.0
 

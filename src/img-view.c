@@ -543,6 +543,9 @@ static gint view_window_key_press_cb(GtkWidget *widget, GdkEventKey *event, gpoi
 			case 'I': case 'i':
 				view_overlay_toggle(vw);
 				break;
+			case 'G': case 'g':
+				image_osd_histogram_set(imd, !image_osd_histogram_get(imd));
+				break;
 			case ']':
 				image_alter(imd, ALTER_ROTATE_90);
 				break;
@@ -688,6 +691,7 @@ static void view_fullscreen_toggle(ViewWindow *vw, gint force_off)
 			{
 			image_osd_set(vw->imd, TRUE, TRUE);
 			}
+		image_osd_histogram_set(vw->imd, image_osd_histogram_get(vw->fs->imd));
 
 		fullscreen_stop(vw->fs);
 		}
@@ -706,6 +710,8 @@ static void view_fullscreen_toggle(ViewWindow *vw, gint force_off)
 			image_osd_set(vw->imd, FALSE, FALSE);
 			image_osd_set(vw->fs->imd, TRUE, TRUE);
 			}
+		image_osd_histogram_set(vw->fs->imd, image_osd_histogram_get(vw->imd));
+		image_osd_histogram_set(vw->imd, FALSE);
 		}
 }
 

@@ -230,6 +230,8 @@ static void image_alter_real(ImageWindow *imd, AlterType type, gint clamp)
 			pixbuf_desaturate_rect(pr->pixbuf,
 					       0, 0,  pr->image_width, pr->image_height);
 			image_area_changed(imd, 0, 0, pr->image_width, pr->image_height);
+			/* only to tell about the change */
+			image_state_unset(imd, IMAGE_STATE_LOADING);
 			break;
 		case ALTER_NONE:
 		default:

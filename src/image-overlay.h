@@ -27,6 +27,10 @@ typedef enum {
 void image_osd_set(ImageWindow *imd, gint info, gint status);
 gint image_osd_get(ImageWindow *imd, gint *info, gint *status);
 
+/* the histogram is independent of the above */
+void image_osd_histogram_set(ImageWindow *imd, gint enable);
+gint image_osd_histogram_get(ImageWindow *imd);
+
 void image_osd_update(ImageWindow *imd);
 
 void image_osd_icon(ImageWindow *imd, ImageOSDFlag flag, gint duration);

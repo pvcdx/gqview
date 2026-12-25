@@ -560,6 +560,16 @@ static void layout_menu_bar_info_cb(GtkWidget *widget, gpointer data)
 		}
 }
 
+static void layout_menu_histogram_cb(GtkWidget *widget, gpointer data)
+{
+	LayoutWindow *lw = data;
+
+	if (lw->histogram != gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(widget)))
+		{
+		layout_image_histogram_set(lw, !lw->histogram);
+		}
+}
+
 static void layout_menu_bar_exif_cb(GtkWidget *widget, gpointer data)
 {
 	LayoutWindow *lw = data;
@@ -870,6 +880,7 @@ static GQToggleEntry menu_toggle_entries[] = {
   { "FolderTree",	NULL,		N_("Tr_ee"),		"<control>T",	NULL,	CB(layout_menu_tree_cb) },
   { "FloatTools",	NULL,		N_("_Float file list"),	"L",		NULL,	CB(layout_menu_float_cb) },
   { "HideToolbar",	NULL,		N_("Hide tool_bar"),	NULL,		NULL,	CB(layout_menu_toolbar_cb) },
+  { "Histogram",	NULL,		N_("Histo_gram"),	"G",		NULL,	CB(layout_menu_histogram_cb) },
   { "SBarKeywords",	NULL,		N_("_Keywords"),	"<control>K",	NULL,	CB(layout_menu_bar_info_cb) },
   { "SBarExif",		NULL,		N_("E_xif data"),	"<control>E",	NULL,	CB(layout_menu_bar_exif_cb) },
   { "SBarSort",		NULL,		N_("Sort _manager"),	"<control>S",	NULL,	CB(layout_menu_bar_sort_cb) }
@@ -1094,6 +1105,7 @@ void layout_actions_setup(LayoutWindow *lw)
 	layout_menu_add(lw, menu, "HideTools");
 	layout_menu_add_toggle(lw, menu, "HideToolbar");
 	layout_menu_add_sep(menu);
+	layout_menu_add_toggle(lw, menu, "Histogram");
 	layout_menu_add_toggle(lw, menu, "SBarKeywords");
 	layout_menu_add_toggle(lw, menu, "SBarExif");
 	layout_menu_add_toggle(lw, menu, "SBarSort");
@@ -1262,6 +1274,7 @@ static void layout_util_sync_views(LayoutWindow *lw)
 	layout_util_set_toggle(lw, "FloatTools", lw->tools_float);
 	layout_util_set_toggle(lw, "SBarKeywords", lw->bar_info_enabled);
 	layout_util_set_toggle(lw, "SBarExif", lw->bar_exif_enabled);
+	layout_util_set_toggle(lw, "Histogram", lw->histogram);
 	layout_util_set_toggle(lw, "SBarSort", lw->bar_sort_enabled);
 	layout_util_set_toggle(lw, "HideToolbar", lw->toolbar_hidden);
 }

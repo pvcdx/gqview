@@ -69,6 +69,15 @@ void layout_image_overlay_toggle(LayoutWindow *lw)
 		}
 }
 
+void layout_image_histogram_set(LayoutWindow *lw, gint enable)
+{
+	if (!layout_valid(&lw)) return;
+
+	lw->histogram = enable;
+	image_osd_histogram_set(lw->image, enable);
+	layout_util_sync(lw);
+}
+
 void layout_image_overlay_update(LayoutWindow *lw)
 {
 	if (!lw) return;
@@ -315,6 +324,9 @@ static gint layout_image_full_screen_key_press_cb(GtkWidget *widget, GdkEventKey
 				break;
 			case 'I': case 'i':
 				layout_image_overlay_toggle(lw);
+				break;
+			case 'G': case 'g':
+				layout_image_histogram_set(lw, !lw->histogram);
 				break;
 			default:
 				stop_signal = FALSE;
@@ -566,6 +578,8 @@ void layout_image_full_screen_start(LayoutWindow *lw)
 		image_osd_set(lw->image, TRUE, TRUE);
 		image_osd_set(lw->full_screen->normal_imd, FALSE, FALSE);
 		}
+	image_osd_histogram_set(lw->full_screen->normal_imd, FALSE);
+	image_osd_histogram_set(lw->image, lw->histogram);
 }
 
 void layout_image_full_screen_stop(LayoutWindow *lw)
@@ -577,6 +591,7 @@ void layout_image_full_screen_stop(LayoutWindow *lw)
 		{
 		image_osd_set(lw->full_screen->normal_imd, FALSE, TRUE);
 		}
+	image_osd_histogram_set(lw->full_screen->normal_imd, lw->histogram);
 	fullscreen_stop(lw->full_screen);
 
 #if 0
@@ -1632,6 +1647,7 @@ GtkWidget *layout_image_new(LayoutWindow *lw, const gchar *path)
 					color_profile_input_type, color_profile_screen_type,
 					color_profile_use_image);
 		image_color_profile_set_use(lw->image, color_profile_enabled);
+		image_osd_histogram_set(lw->image, lw->histogram);
 		}
 
 	return lw->image->widget;

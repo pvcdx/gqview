@@ -405,6 +405,8 @@ struct _LayoutWindow
 
 	FullScreenData *full_screen;
 
+	gint histogram;		/* shown on the image */
+
 	/* dividers */
 
 	gint div_h;
