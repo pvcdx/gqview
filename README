@@ -1,5 +1,5 @@
 ###################################################################
-##                          GQview 2.2.0     (December 25, 2026) ##
+##                          GQview 2.3.0     (December 25, 2026) ##
 ##                                                               ##
 ##              Copyright (C) 1999 - 2006 John Ellis.            ##
 ##                                                               ##
@@ -43,6 +43,17 @@ homepage: http://gqview.sourceforge.net
         (disable with configure option: '--disable-lirc')
 
 ======== Notes and changes for this release            [section:release_notes]
+
+  Changes in 2.3.0:
+
+    + Add a window to compare images side by side (M key).
+    + Show the embedded image of cr3, dng, arw, sr2, rw2, rwl, nrw, srw, 3fr
+      and erf raw files.
+    + Play animated GIF and WebP images.
+    + Add a histogram (G key).
+    + Find duplicates can ignore rotation. The first search by similarity
+      takes longer once, because saved image data is made again.
+    + Show the shortcut keys in right click menus.
 
   Changes in 2.2.0:
 
@@ -206,6 +217,7 @@ homepage: http://gqview.sourceforge.net
     [F3]                               open Search window
     D                                  open a Find Duplicates window
     [Ctrl] - J                         open Pan View window
+    M                                  compare selected images
     [Shift]- P                         open Print dialog
     [Ctrl] - F                         new folder
     [Ctrl] - C                         copy file
@@ -246,6 +258,7 @@ homepage: http://gqview.sourceforge.net
     [ctrl] - H                         (Un)hide file selection area
     [Ctrl] - K                         toggle Keywords sidebar
     [Ctrl] - E                         toggle EXIF sidebar
+    G                                  toggle histogram
     [Ctrl] - S                         toggle sort manager sidebar
     F, V                               toggle full screen
     S                                  toggle slide show
@@ -322,6 +335,19 @@ homepage: http://gqview.sourceforge.net
     [Ctrl] - P                         display image properties window
 
     [Ctrl] - W                         close window
+
+  Compare window:
+
+    click, [Tab]                       select the active image
+    drag, arrow keys                   move images
+    [PageDown], [PageUp], Wheel        next, previous image
+    +, -, [Control] + Wheel            zoom in, out
+    Z, X                               original size, fit to window
+    L                                  move and zoom together, or only one
+    G                                  toggle histogram
+    F                                  toggle full screen
+    [Enter]                            view image in main window
+    [Escape], [Ctrl] - W               close window
 
   Pan View:
 

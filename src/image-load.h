@@ -44,6 +44,7 @@ gint image_loader_start(ImageLoader *il, void (*func_done)(ImageLoader *, gpoint
 
 
 GdkPixbuf *image_loader_get_pixbuf(ImageLoader *il);
+GdkPixbufAnimation *image_loader_get_animation(ImageLoader *il);
 gchar *image_loader_get_format(ImageLoader *il);
 gdouble image_loader_get_percent(ImageLoader *il);
 gint image_loader_get_is_done(ImageLoader *il);

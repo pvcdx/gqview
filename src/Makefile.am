@@ -79,6 +79,8 @@ gqview_SOURCES = \
 	collect-io.h	\
 	collect-table.c	\
 	collect-table.h	\
+	compare.c	\
+	compare.h	\
 	color-cicp.c	\
 	color-cicp.h	\
 	color-man.c	\
@@ -101,6 +103,8 @@ gqview_SOURCES = \
 	format_nikon.h	\
 	format_olympus.c	\
 	format_olympus.h	\
+	format_preview.c	\
+	format_preview.h	\
 	format_raw.c	\
 	format_raw.h	\
 	gtk3compat.h	\

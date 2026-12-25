@@ -236,6 +236,18 @@ gint exif_tiff_directory_offset(unsigned char *data, const guint len,
 				guint *offset, ExifByteOrder *bo);
 gint exif_tiff_parse(ExifData *exif, unsigned char *tiff, guint size, ExifMarker *list);
 
+/* a part of an ISO base media file (avif, heic, cr3), see exif.c */
+typedef struct _ExifBox ExifBox;
+struct _ExifBox
+{
+	unsigned char *type;
+	unsigned char *data;
+	guint size;
+};
+
+gint exif_box_next(unsigned char *data, guint size, guint *offset, ExifBox *box);
+gint exif_box_find(unsigned char *data, guint size, const gchar *type, ExifBox *box);
+
 gchar *exif_text_list_find_value(ExifTextList *list, guint value);
 
 

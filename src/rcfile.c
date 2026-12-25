@@ -292,6 +292,7 @@ void save_options(void)
 	write_bool_option(f, "fullscreen_above", fullscreen_above);
 
 	write_int_option(f, "custom_similarity_threshold", dupe_custom_threshold);
+	write_bool_option(f, "duplicates_ignore_rotation", dupe_ignore_rotation);
 
 	fprintf(f,"\n##### Slideshow Options #####\n\n");
 
@@ -563,6 +564,8 @@ void load_options(void)
 
 		dupe_custom_threshold = read_int_option(f, option,
 			"custom_similarity_threshold", value, dupe_custom_threshold);
+		dupe_ignore_rotation = read_bool_option(f, option,
+			"duplicates_ignore_rotation", value, dupe_ignore_rotation);
 
 		/* slideshow options */
 

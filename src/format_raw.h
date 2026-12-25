@@ -19,7 +19,8 @@
 
 typedef enum {
 	FORMAT_RAW_MATCH_MAGIC,
-	FORMAT_RAW_MATCH_TIFF_MAKE
+	FORMAT_RAW_MATCH_TIFF_MAKE,
+	FORMAT_RAW_MATCH_EXTENSION	/* any tiff file with this extension */
 } FormatRawMatchType;
 
 typedef enum {

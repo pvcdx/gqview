@@ -1475,16 +1475,9 @@ static gint exif_png_parse(ExifData *exif, unsigned char *data, guint size,
          iloc (full)       where the data of each item is
          idat              may hold the data of small items
  */
-typedef struct _ExifBox ExifBox;
-struct _ExifBox
-{
-	unsigned char *type;
-	unsigned char *data;
-	guint size;
-};
 
 /* gets the box at offset, and moves offset to the next one */
-static gint exif_box_next(unsigned char *data, guint size, guint *offset, ExifBox *box)
+gint exif_box_next(unsigned char *data, guint size, guint *offset, ExifBox *box)
 {
 	guint header = 8;
 	guint length;
@@ -1514,7 +1507,7 @@ static gint exif_box_next(unsigned char *data, guint size, guint *offset, ExifBo
 	return TRUE;
 }
 
-static gint exif_box_find(unsigned char *data, guint size, const gchar *type, ExifBox *box)
+gint exif_box_find(unsigned char *data, guint size, const gchar *type, ExifBox *box)
 {
 	guint offset = 0;
 

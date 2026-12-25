@@ -230,6 +230,8 @@ static void image_alter_real(ImageWindow *imd, AlterType type, gint clamp)
 			pixbuf_desaturate_rect(pr->pixbuf,
 					       0, 0,  pr->image_width, pr->image_height);
 			image_area_changed(imd, 0, 0, pr->image_width, pr->image_height);
+			/* only to tell about the change */
+			image_state_unset(imd, IMAGE_STATE_LOADING);
 			break;
 		case ALTER_NONE:
 		default:
@@ -480,6 +482,131 @@ static void image_post_process(ImageWindow *imd, gint clamp)
 
 /*
  *-------------------------------------------------------------------
+ * animation
+ *-------------------------------------------------------------------
+ */
+
+/* shortest time between frames in milliseconds */
+#define IMAGE_ANIMATION_MIN_DELAY 20
+
+/* how often to look if a hidden image is visible again */
+#define IMAGE_ANIMATION_HIDDEN_DELAY 250
+
+static gint image_animation_cb(gpointer data);
+
+static void image_animation_schedule(ImageWindow *imd, gint delay)
+{
+	imd->animation_id = g_timeout_add(MAX(delay, IMAGE_ANIMATION_MIN_DELAY), image_animation_cb, imd);
+}
+
+static void image_animation_stop(ImageWindow *imd)
+{
+	if (imd->animation_id) g_source_remove(imd->animation_id);
+	imd->animation_id = 0;
+
+	if (imd->animation_iter) g_object_unref(imd->animation_iter);
+	imd->animation_iter = NULL;
+
+	if (imd->animation) g_object_unref(imd->animation);
+	imd->animation = NULL;
+}
+
+static gint image_animation_cb(gpointer data)
+{
+	ImageWindow *imd = data;
+	GdkPixbuf *pixbuf;
+	GdkPixbuf *frame;
+	gint delay;
+
+	imd->animation_id = 0;
+
+	if (!gtk_widget_get_mapped(imd->pr))
+		{
+		image_animation_schedule(imd, IMAGE_ANIMATION_HIDDEN_DELAY);
+		return FALSE;
+		}
+
+	if (!gdk_pixbuf_animation_iter_advance(imd->animation_iter, NULL))
+		{
+		/* Not yet time for the next frame. Some loaders always report the full
+		 * time of the frame, so look again soon.
+		 */
+		delay = gdk_pixbuf_animation_iter_get_delay_time(imd->animation_iter);
+		if (delay >= 0) image_animation_schedule(imd, MIN(delay, IMAGE_ANIMATION_MIN_DELAY));
+		return FALSE;
+		}
+
+	/* The image is our own copy, see below. Only changing the pixels leaves
+	 * zoom and position alone.
+	 */
+	pixbuf = image_get_pixbuf(imd);
+	frame = gdk_pixbuf_animation_iter_get_pixbuf(imd->animation_iter);
+	if (!pixbuf || !frame ||
+	    gdk_pixbuf_get_width(pixbuf) != gdk_pixbuf_get_width(frame) ||
+	    gdk_pixbuf_get_height(pixbuf) != gdk_pixbuf_get_height(frame) ||
+	    gdk_pixbuf_get_has_alpha(pixbuf) != gdk_pixbuf_get_has_alpha(frame))
+		{
+		image_animation_stop(imd);
+		return FALSE;
+		}
+
+	gdk_pixbuf_copy_area(frame, 0, 0, gdk_pixbuf_get_width(frame), gdk_pixbuf_get_height(frame),
+			     pixbuf, 0, 0);
+	image_area_changed(imd, 0, 0, gdk_pixbuf_get_width(pixbuf), gdk_pixbuf_get_height(pixbuf));
+
+	/* negative when this is the last frame */
+	delay = gdk_pixbuf_animation_iter_get_delay_time(imd->animation_iter);
+	if (delay >= 0) image_animation_schedule(imd, delay);
+
+	return FALSE;
+}
+
+static void image_animation_start(ImageWindow *imd, GdkPixbufAnimation *animation)
+{
+	PixbufRenderer *pr;
+	GdkPixbuf *frame;
+	GdkPixbuf *pixbuf;
+	gint delay;
+
+	g_object_ref(animation);
+	image_animation_stop(imd);
+	imd->animation = animation;
+	imd->animation_iter = gdk_pixbuf_animation_get_iter(animation, NULL);
+
+	frame = gdk_pixbuf_animation_iter_get_pixbuf(imd->animation_iter);
+	pixbuf = (frame) ? gdk_pixbuf_copy(frame) : NULL;
+	if (!pixbuf)
+		{
+		image_animation_stop(imd);
+		return;
+		}
+
+	/* the frames belong to the animation, so show a copy */
+	pr = (PixbufRenderer *)imd->pr;
+	pixbuf_renderer_set_pixbuf(pr, pixbuf, pr->zoom);
+	g_object_unref(pixbuf);
+
+	delay = gdk_pixbuf_animation_iter_get_delay_time(imd->animation_iter);
+	if (delay >= 0) image_animation_schedule(imd, delay);
+}
+
+/* What is left to do when an image is complete. Rotation and color profiles
+ * would have to be applied to every frame, so an animation goes without.
+ */
+static void image_finish(ImageWindow *imd, GdkPixbufAnimation *animation, gint clamp)
+{
+	if (animation)
+		{
+		image_animation_start(imd, animation);
+		}
+	else
+		{
+		image_post_process(imd, clamp);
+		}
+}
+
+/*
+ *-------------------------------------------------------------------
  * read ahead (prebuffer)
  *-------------------------------------------------------------------
  */
@@ -493,6 +620,9 @@ static void image_read_ahead_cancel(ImageWindow *imd)
 
 	if (imd->read_ahead_pixbuf) g_object_unref(imd->read_ahead_pixbuf);
 	imd->read_ahead_pixbuf = NULL;
+
+	if (imd->read_ahead_animation) g_object_unref(imd->read_ahead_animation);
+	imd->read_ahead_animation = NULL;
 
 	g_free(imd->read_ahead_path);
 	imd->read_ahead_path = NULL;
@@ -513,6 +643,8 @@ static void image_read_ahead_done_cb(ImageLoader *il, gpointer data)
 		{
 		imd->read_ahead_pixbuf = pixbuf_inline(PIXBUF_INLINE_BROKEN);
 		}
+	imd->read_ahead_animation = image_loader_get_animation(imd->read_ahead_il);
+	if (imd->read_ahead_animation) g_object_ref(imd->read_ahead_animation);
 	image_loader_free(imd->read_ahead_il);
 	imd->read_ahead_il = NULL;
 
@@ -653,6 +785,7 @@ static void image_load_area_cb(ImageLoader *il, guint x, guint y, guint w, guint
 static void image_load_done_cb(ImageLoader *il, gpointer data)
 {
 	ImageWindow *imd = data;
+	GdkPixbufAnimation *animation;
 
 	if (debug) printf ("image done\n");
 
@@ -666,10 +799,14 @@ static void image_load_done_cb(ImageLoader *il, gpointer data)
 		image_change_pixbuf(imd, image_loader_get_pixbuf(imd->il), image_zoom_get(imd));
 		}
 
+	animation = image_loader_get_animation(imd->il);
+	if (animation) g_object_ref(animation);
+
 	image_loader_free(imd->il);
 	imd->il = NULL;
 
-	image_post_process(imd, TRUE);
+	image_finish(imd, animation, TRUE);
+	if (animation) g_object_unref(animation);
 
 	image_read_ahead_start(imd);
 }
@@ -741,13 +878,19 @@ static gint image_read_ahead_check(ImageWindow *imd)
 		}
 	else if (imd->read_ahead_pixbuf)
 		{
+		GdkPixbufAnimation *animation;
+
 		image_change_pixbuf(imd, imd->read_ahead_pixbuf, image_zoom_get(imd));
 		g_object_unref(imd->read_ahead_pixbuf);
 		imd->read_ahead_pixbuf = NULL;
 
+		animation = imd->read_ahead_animation;
+		imd->read_ahead_animation = NULL;
+
 		image_read_ahead_cancel(imd);
 
-		image_post_process(imd, FALSE);
+		image_finish(imd, animation, FALSE);
+		if (animation) g_object_unref(animation);
 		return TRUE;
 		}
 
@@ -832,6 +975,8 @@ static void image_reset(ImageWindow *imd)
 	color_man_free((ColorMan *)imd->cm);
 	imd->cm = NULL;
 
+	image_animation_stop(imd);
+
 	imd->delay_alter_type = ALTER_NONE;
 
 	image_state_set(imd, IMAGE_STATE_NONE);
@@ -910,9 +1055,9 @@ static void image_change_real(ImageWindow *imd, const gchar *path,
 
 	if (enable_read_ahead && imd->image_path && pixbuf)
 		{
-		if (imd->il)
+		if (imd->il || imd->animation)
 			{
-			/* current image is not finished */
+			/* current image is not finished, or would come back as one frame */
 			prev_clear = TRUE;
 			}
 		else
@@ -1268,7 +1413,29 @@ void image_change_from_image(ImageWindow *imd, ImageWindow *source)
 	imd->state = source->state;
 	source->state = IMAGE_STATE_NONE;
 
+	if (imd->read_ahead_animation) g_object_unref(imd->read_ahead_animation);
+	imd->read_ahead_animation = source->read_ahead_animation;
+	source->read_ahead_animation = NULL;
+
 	pixbuf_renderer_move(PIXBUF_RENDERER(imd->pr), PIXBUF_RENDERER(source->pr));
+
+	/* goes on where it was, the image was moved above */
+	image_animation_stop(imd);
+	if (source->animation)
+		{
+		gint delay;
+
+		if (source->animation_id) g_source_remove(source->animation_id);
+		source->animation_id = 0;
+
+		imd->animation = source->animation;
+		source->animation = NULL;
+		imd->animation_iter = source->animation_iter;
+		source->animation_iter = NULL;
+
+		delay = gdk_pixbuf_animation_iter_get_delay_time(imd->animation_iter);
+		if (delay >= 0) image_animation_schedule(imd, 0);
+		}
 }
 
 /* manipulation */
@@ -1299,6 +1466,9 @@ void image_scroll_to_point(ImageWindow *imd, gint x, gint y,
 void image_alter(ImageWindow *imd, AlterType type)
 {
 	if (pixbuf_renderer_get_tiles((PixbufRenderer *)imd->pr)) return;
+
+	/* only the frame that is shown is changed, so it has to stay */
+	image_animation_stop(imd);
 
 	if (imd->il || imd->cm)
 		{

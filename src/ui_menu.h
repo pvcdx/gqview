@@ -29,6 +29,11 @@ GtkWidget *menu_item_add_radio(GtkWidget *menu, GtkWidget *parent,
 			       GCallback func, gpointer data);
 void menu_item_add_divider(GtkWidget *menu);
 
+/* Shows a key next to the item that was added last. This is only for display,
+ * what the key does is up to the window.
+ */
+void menu_item_last_key(GtkWidget *menu, guint key, GdkModifierType mods);
+
 /* use to avoid mnemonics, for example filenames */
 GtkWidget *menu_item_add_simple(GtkWidget *menu, const gchar *label,
                                 GCallback func, gpointer data);

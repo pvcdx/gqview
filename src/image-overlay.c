@@ -34,8 +34,11 @@ struct _OverlayStateData {
 
 	gint show_info;
 	gint show_status;
+	gint show_histogram;
 
 	gint ovl_info;
+	gint ovl_histogram;
+	gint histogram_old;	/* the image has changed since */
 
 	gint icon_time[IMAGE_OSD_COUNT];
 	gint icon_id[IMAGE_OSD_COUNT];
@@ -69,6 +72,9 @@ static OSDIcon osd_icons[] = {
 
 #define OSD_INFO_X 10
 #define OSD_INFO_Y -10
+
+#define OSD_HISTOGRAM_X -10
+#define OSD_HISTOGRAM_Y 10
 
 #define IMAGE_OSD_DEFAULT_DURATION 30
 
@@ -206,6 +212,138 @@ static GdkPixbuf *image_osd_info_render(ImageWindow *imd)
 	g_object_unref(G_OBJECT(layout));
 
 	return pixbuf;
+}
+
+#define HISTOGRAM_WIDTH 256
+#define HISTOGRAM_HEIGHT 100
+#define HISTOGRAM_BORDER 6
+
+/* number of pixels to look at, more than this does not change the result */
+#define HISTOGRAM_SAMPLES 2000000
+
+static GdkPixbuf *image_osd_histogram_render(GdkPixbuf *source)
+{
+	GdkPixbuf *pixbuf;
+	guint count[3][256];
+	guint max = 0;
+	guchar *pixels;
+	gint width, height, rowstride, channels;
+	gint step;
+	gint x, y, c;
+
+	memset(count, 0, sizeof(count));
+
+	pixels = gdk_pixbuf_get_pixels(source);
+	width = gdk_pixbuf_get_width(source);
+	height = gdk_pixbuf_get_height(source);
+	rowstride = gdk_pixbuf_get_rowstride(source);
+	channels = gdk_pixbuf_get_n_channels(source);
+
+	/* skip whole lines of large images */
+	step = (gint64)width * height / HISTOGRAM_SAMPLES + 1;
+
+	for (y = 0; y < height; y += step)
+		{
+		guchar *p = pixels + (gsize)y * rowstride;
+
+		for (x = 0; x < width; x++)
+			{
+			if (channels < 4 || p[3] > 0)
+				{
+				count[0][p[0]]++;
+				count[1][p[1]]++;
+				count[2][p[2]]++;
+				}
+			p += channels;
+			}
+		}
+
+	/* The scale leaves out pure black and white. Images often have a lot of
+	 * these, and everything else would be too low to see.
+	 */
+	for (c = 0; c < 3; c++)
+		for (x = 1; x < 255; x++) max = MAX(max, count[c][x]);
+	if (max == 0) max = 1;
+
+	pixbuf = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8,
+				HISTOGRAM_WIDTH + HISTOGRAM_BORDER * 2,
+				HISTOGRAM_HEIGHT + HISTOGRAM_BORDER * 2);
+	gdk_pixbuf_fill(pixbuf, 0x000000b0);
+
+	pixels = gdk_pixbuf_get_pixels(pixbuf);
+	rowstride = gdk_pixbuf_get_rowstride(pixbuf);
+
+	for (x = 0; x < HISTOGRAM_WIDTH; x++)
+		{
+		for (c = 0; c < 3; c++)
+			{
+			gint h;
+
+			h = MIN((guint64)count[c][x] * HISTOGRAM_HEIGHT / max, HISTOGRAM_HEIGHT);
+			/* show that there is something, however little */
+			if (h == 0 && count[c][x] > 0) h = 1;
+
+			for (y = 0; y < h; y++)
+				{
+				guchar *p = pixels +
+					(HISTOGRAM_BORDER + HISTOGRAM_HEIGHT - 1 - y) * rowstride +
+					(HISTOGRAM_BORDER + x) * 4;
+
+				/* the channels mix where they overlap, up to white */
+				p[c] = 230;
+				p[3] = 230;
+				}
+			}
+		}
+
+	return pixbuf;
+}
+
+static void image_osd_histogram_hide(OverlayStateData *osd)
+{
+	if (!osd->ovl_histogram) return;
+
+	image_overlay_remove(osd->imd, osd->ovl_histogram);
+	osd->ovl_histogram = 0;
+}
+
+static void image_osd_histogram_update(OverlayStateData *osd)
+{
+	GdkPixbuf *source;
+	GdkPixbuf *pixbuf;
+
+	if (!osd->show_histogram)
+		{
+		image_osd_histogram_hide(osd);
+		return;
+		}
+
+	if (osd->changed_states & (IMAGE_STATE_IMAGE | IMAGE_STATE_LOADING | IMAGE_STATE_COLOR_ADJ))
+		{
+		osd->histogram_old = TRUE;
+		}
+	if (!osd->histogram_old) return;
+
+	/* a change of state follows when the image is complete */
+	source = image_get_pixbuf(osd->imd);
+	if (osd->imd->unknown || osd->imd->il || osd->imd->cm || !source)
+		{
+		image_osd_histogram_hide(osd);
+		return;
+		}
+
+	pixbuf = image_osd_histogram_render(source);
+	if (osd->ovl_histogram)
+		{
+		image_overlay_set(osd->imd, osd->ovl_histogram, pixbuf, OSD_HISTOGRAM_X, OSD_HISTOGRAM_Y);
+		}
+	else
+		{
+		osd->ovl_histogram = image_overlay_add(osd->imd, pixbuf,
+						       OSD_HISTOGRAM_X, OSD_HISTOGRAM_Y, TRUE, FALSE);
+		}
+	g_object_unref(pixbuf);
+	osd->histogram_old = FALSE;
 }
 
 static GdkPixbuf *image_osd_icon_pixbuf(ImageOSDFlag flag)
@@ -378,6 +516,8 @@ static gint image_osd_update_cb(gpointer data)
 			}
 		}
 
+	image_osd_histogram_update(osd);
+
 	osd->changed_states = IMAGE_STATE_NONE;
 	osd->idle_id = -1;
 	return FALSE;
@@ -472,6 +612,7 @@ static void image_osd_free(OverlayStateData *osd)
 
 		image_set_state_func(osd->imd, NULL, NULL);
 		image_overlay_remove(osd->imd, osd->ovl_info);
+		image_osd_histogram_hide(osd);
 
 		for (i = 0; i < IMAGE_OSD_COUNT; i++)
 			{
@@ -498,7 +639,7 @@ static void image_osd_destroy_cb(GtkWidget *widget, gpointer data)
 	image_osd_free(osd);
 }
 
-static void image_osd_enable(ImageWindow *imd, gint info, gint status)
+static void image_osd_enable(ImageWindow *imd, gint info, gint status, gint histogram)
 {
 	OverlayStateData *osd;
 
@@ -518,8 +659,10 @@ static void image_osd_enable(ImageWindow *imd, gint info, gint status)
 		}
 
 	if (osd->show_info != info ||
-	    osd->show_status != status)
+	    osd->show_status != status ||
+	    osd->show_histogram != histogram)
 		{
+		osd->show_histogram = histogram;
 		osd->show_info = info;
 		osd->show_status = status;
 
@@ -529,15 +672,45 @@ static void image_osd_enable(ImageWindow *imd, gint info, gint status)
 
 void image_osd_set(ImageWindow *imd, gint info, gint status)
 {
+	gint histogram;
+
 	if (!imd) return;
 
-	if (!info && !status)
+	histogram = image_osd_histogram_get(imd);
+	if (!info && !status && !histogram)
 		{
 		image_osd_remove(imd);
 		return;
 		}
 
-	image_osd_enable(imd, info, status);
+	image_osd_enable(imd, info, status, histogram);
+}
+
+void image_osd_histogram_set(ImageWindow *imd, gint enable)
+{
+	gint info = FALSE;
+	gint status = FALSE;
+
+	if (!imd) return;
+
+	image_osd_get(imd, &info, &status);
+	if (!info && !status && !enable)
+		{
+		image_osd_remove(imd);
+		return;
+		}
+
+	image_osd_enable(imd, info, status, enable);
+}
+
+gint image_osd_histogram_get(ImageWindow *imd)
+{
+	OverlayStateData *osd;
+
+	if (!imd) return FALSE;
+
+	osd = g_object_get_data(G_OBJECT(imd->pr), "IMAGE_OVERLAY_DATA");
+	return (osd && osd->show_histogram);
 }
 
 gint image_osd_get(ImageWindow *imd, gint *info, gint *status)
@@ -547,7 +720,7 @@ gint image_osd_get(ImageWindow *imd, gint *info, gint *status)
 	if (!imd) return FALSE;
 
 	osd = g_object_get_data(G_OBJECT(imd->pr), "IMAGE_OVERLAY_DATA");
-	if (!osd) return FALSE;
+	if (!osd || (!osd->show_info && !osd->show_status)) return FALSE;
 
 	if (info) *info = osd->show_info;
 	if (status) *status = osd->show_status;

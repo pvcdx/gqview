@@ -69,6 +69,15 @@ void layout_image_overlay_toggle(LayoutWindow *lw)
 		}
 }
 
+void layout_image_histogram_set(LayoutWindow *lw, gint enable)
+{
+	if (!layout_valid(&lw)) return;
+
+	lw->histogram = enable;
+	image_osd_histogram_set(lw->image, enable);
+	layout_util_sync(lw);
+}
+
 void layout_image_overlay_update(LayoutWindow *lw)
 {
 	if (!lw) return;
@@ -315,6 +324,9 @@ static gint layout_image_full_screen_key_press_cb(GtkWidget *widget, GdkEventKey
 				break;
 			case 'I': case 'i':
 				layout_image_overlay_toggle(lw);
+				break;
+			case 'G': case 'g':
+				layout_image_histogram_set(lw, !lw->histogram);
 				break;
 			default:
 				stop_signal = FALSE;
@@ -566,6 +578,8 @@ void layout_image_full_screen_start(LayoutWindow *lw)
 		image_osd_set(lw->image, TRUE, TRUE);
 		image_osd_set(lw->full_screen->normal_imd, FALSE, FALSE);
 		}
+	image_osd_histogram_set(lw->full_screen->normal_imd, FALSE);
+	image_osd_histogram_set(lw->image, lw->histogram);
 }
 
 void layout_image_full_screen_stop(LayoutWindow *lw)
@@ -577,6 +591,7 @@ void layout_image_full_screen_stop(LayoutWindow *lw)
 		{
 		image_osd_set(lw->full_screen->normal_imd, FALSE, TRUE);
 		}
+	image_osd_histogram_set(lw->full_screen->normal_imd, lw->histogram);
 	fullscreen_stop(lw->full_screen);
 
 #if 0
@@ -808,6 +823,11 @@ static void li_pop_menu_new_cb(GtkWidget *widget, gpointer data)
 	view_window_new(layout_image_get_path(lw));
 }
 
+static void li_pop_menu_compare_cb(GtkWidget *widget, gpointer data)
+{
+	layout_compare_images(data);
+}
+
 static GtkWidget *li_pop_menu_click_parent(GtkWidget *widget, LayoutWindow *lw)
 {
 	GtkWidget *menu;
@@ -893,6 +913,20 @@ static void li_pop_menu_hide_cb(GtkWidget *widget, gpointer data)
 	layout_tools_hide_toggle(lw);
 }
 
+/* the keys in full screen can not be changed */
+static void li_pop_menu_last_key(GtkWidget *menu, gint fullscreen, const gchar *action,
+				 guint key, GdkModifierType mods)
+{
+	if (fullscreen)
+		{
+		menu_item_last_key(menu, key, mods);
+		}
+	else
+		{
+		menu_item_last_key_action(menu, action);
+		}
+}
+
 static GtkWidget *layout_image_pop_menu(LayoutWindow *lw)
 {
 	GtkWidget *menu;
@@ -906,31 +940,45 @@ static GtkWidget *layout_image_pop_menu(LayoutWindow *lw)
 	menu = popup_menu_short_lived();
 
 	menu_item_add_stock(menu, _("Zoom _in"), GTK_STOCK_ZOOM_IN, G_CALLBACK(li_pop_menu_zoom_in_cb), lw);
+	li_pop_menu_last_key(menu, fullscreen, "ZoomIn", '=', 0);
 	menu_item_add_stock(menu, _("Zoom _out"), GTK_STOCK_ZOOM_OUT, G_CALLBACK(li_pop_menu_zoom_out_cb), lw);
+	li_pop_menu_last_key(menu, fullscreen, "ZoomOut", '-', 0);
 	menu_item_add_stock(menu, _("Zoom _1:1"), GTK_STOCK_ZOOM_100, G_CALLBACK(li_pop_menu_zoom_1_1_cb), lw);
+	li_pop_menu_last_key(menu, fullscreen, "Zoom100", 'Z', 0);
 	menu_item_add_stock(menu, _("Fit image to _window"), GTK_STOCK_ZOOM_FIT, G_CALLBACK(li_pop_menu_zoom_fit_cb), lw);
+	li_pop_menu_last_key(menu, fullscreen, "ZoomFit", 'X', 0);
 	menu_item_add_divider(menu);
 
-	submenu_add_edit(menu, &item, G_CALLBACK(li_pop_menu_edit_cb), lw);
+	submenu_add_edit(menu, &item, G_CALLBACK(li_pop_menu_edit_cb), lw, !fullscreen);
 	if (!path) gtk_widget_set_sensitive(item, FALSE);
 
-	item = submenu_add_alter(menu, G_CALLBACK(li_pop_menu_alter_cb), lw);
+	item = submenu_add_alter(menu, G_CALLBACK(li_pop_menu_alter_cb), lw, !fullscreen);
 
 	item = menu_item_add_stock(menu, _("_Properties"), GTK_STOCK_PROPERTIES, G_CALLBACK(li_pop_menu_info_cb), lw);
+	li_pop_menu_last_key(menu, fullscreen, "Properties", 'P', GDK_CONTROL_MASK);
 	if (!path) gtk_widget_set_sensitive(item, FALSE);
 
 	item = menu_item_add_stock(menu, _("View in _new window"), GTK_STOCK_NEW, G_CALLBACK(li_pop_menu_new_cb), lw);
+	if (!fullscreen) menu_item_last_key(menu, 'V', GDK_CONTROL_MASK);
+	if (!path || fullscreen) gtk_widget_set_sensitive(item, FALSE);
+
+	item = menu_item_add(menu, _("Compare ima_ges"), G_CALLBACK(li_pop_menu_compare_cb), lw);
+	if (!fullscreen) menu_item_last_key_action(menu, "Compare");
 	if (!path || fullscreen) gtk_widget_set_sensitive(item, FALSE);
 
 	menu_item_add_divider(menu);
 
 	item = menu_item_add_stock(menu, _("_Copy..."), GTK_STOCK_COPY, G_CALLBACK(li_pop_menu_copy_cb), lw);
+	li_pop_menu_last_key(menu, fullscreen, "Copy", 'C', GDK_CONTROL_MASK);
 	if (!path) gtk_widget_set_sensitive(item, FALSE);
 	item = menu_item_add(menu, _("_Move..."), G_CALLBACK(li_pop_menu_move_cb), lw);
+	li_pop_menu_last_key(menu, fullscreen, "Move", 'M', GDK_CONTROL_MASK);
 	if (!path) gtk_widget_set_sensitive(item, FALSE);
 	item = menu_item_add(menu, _("_Rename..."), G_CALLBACK(li_pop_menu_rename_cb), lw);
+	li_pop_menu_last_key(menu, fullscreen, "Rename", 'R', GDK_CONTROL_MASK);
 	if (!path) gtk_widget_set_sensitive(item, FALSE);
 	item = menu_item_add_stock(menu, _("_Delete..."), GTK_STOCK_DELETE, G_CALLBACK(li_pop_menu_delete_cb), lw);
+	li_pop_menu_last_key(menu, fullscreen, "Delete", 'D', GDK_CONTROL_MASK);
 	if (!path) gtk_widget_set_sensitive(item, FALSE);
 
 	menu_item_add_divider(menu);
@@ -938,37 +986,45 @@ static GtkWidget *layout_image_pop_menu(LayoutWindow *lw)
 	if (layout_image_slideshow_active(lw))
 		{
 		menu_item_add(menu, _("_Stop slideshow"), G_CALLBACK(li_pop_menu_slide_stop_cb), lw);
+		li_pop_menu_last_key(menu, fullscreen, "SlideShow", 'S', 0);
 		if (layout_image_slideshow_paused(lw))
 			{
 			item = menu_item_add(menu, _("Continue slides_how"),
 					     G_CALLBACK(li_pop_menu_slide_pause_cb), lw);
+			menu_item_last_key(menu, 'P', 0);
 			}
 		else
 			{
 			item = menu_item_add(menu, _("Pause slides_how"),
 					     G_CALLBACK(li_pop_menu_slide_pause_cb), lw);
+			menu_item_last_key(menu, 'P', 0);
 			}
 		}
 	else
                 {
 		menu_item_add(menu, _("_Start slideshow"), G_CALLBACK(li_pop_menu_slide_start_cb), lw);
+		li_pop_menu_last_key(menu, fullscreen, "SlideShow", 'S', 0);
 		item = menu_item_add(menu, _("Pause slides_how"), G_CALLBACK(li_pop_menu_slide_pause_cb), lw);
+		menu_item_last_key(menu, 'P', 0);
 		gtk_widget_set_sensitive(item, FALSE);
 		}
 
 	if (!fullscreen)
 		{
 		menu_item_add(menu, _("_Full screen"), G_CALLBACK(li_pop_menu_full_screen_cb), lw);
+		li_pop_menu_last_key(menu, fullscreen, "FullScreen", 'F', 0);
 		}
 	else
 		{
 		menu_item_add(menu, _("Exit _full screen"), G_CALLBACK(li_pop_menu_full_screen_cb), lw);
+		li_pop_menu_last_key(menu, fullscreen, "FullScreen", 'F', 0);
 		}
 
 	menu_item_add_divider(menu);
 
 	item = menu_item_add_check(menu, _("Hide file _list"), lw->tools_hidden,
 				   G_CALLBACK(li_pop_menu_hide_cb), lw);
+	if (!fullscreen) menu_item_last_key_action(menu, "HideTools");
 	if (fullscreen) gtk_widget_set_sensitive(item, FALSE);
 
 	return menu;
@@ -1632,6 +1688,7 @@ GtkWidget *layout_image_new(LayoutWindow *lw, const gchar *path)
 					color_profile_input_type, color_profile_screen_type,
 					color_profile_use_image);
 		image_color_profile_set_use(lw->image, color_profile_enabled);
+		image_osd_histogram_set(lw->image, lw->histogram);
 		}
 
 	return lw->image->widget;

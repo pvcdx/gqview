@@ -13,6 +13,8 @@
 #include "gtk3compat.h"
 #include "view_file_icon.h"
 
+#include "compare.h"
+
 #include "cellrenderericon.h"
 #include "collect.h"
 #include "collect-io.h"
@@ -176,6 +178,19 @@ static void vficon_pop_menu_view_cb(GtkWidget *widget, gpointer data)
 		}
 }
 
+static void vficon_pop_menu_compare_cb(GtkWidget *widget, gpointer data)
+{
+	ViewFileIcon *vfi = data;
+	GList *list;
+	GList *pool;
+
+	list = vficon_pop_menu_file_list(vfi);
+	pool = vficon_get_list(vfi);
+	compare_window_new(list, pool);
+	path_list_free(list);
+	path_list_free(pool);
+}
+
 static void vficon_pop_menu_copy_cb(GtkWidget *widget, gpointer data)
 {
 	ViewFileIcon *vfi = data;
@@ -280,23 +295,31 @@ static GtkWidget *vficon_pop_menu(ViewFileIcon *vfi, gint active)
 	g_signal_connect(G_OBJECT(menu), "destroy",
 			 G_CALLBACK(vficon_popup_destroy_cb), vfi);
 
-	submenu_add_edit(menu, &item, G_CALLBACK(vficon_pop_menu_edit_cb), vfi);
+	submenu_add_edit(menu, &item, G_CALLBACK(vficon_pop_menu_edit_cb), vfi, TRUE);
 	gtk_widget_set_sensitive(item, active);
 
 	item = menu_item_add_stock(menu, _("_Properties"), GTK_STOCK_PROPERTIES, G_CALLBACK(vficon_pop_menu_info_cb), vfi);
+	menu_item_last_key_action(menu, "Properties");
 	gtk_widget_set_sensitive(item, active);
 
 	item = menu_item_add_stock(menu, _("View in _new window"), GTK_STOCK_NEW, G_CALLBACK(vficon_pop_menu_view_cb), vfi);
 	gtk_widget_set_sensitive(item, active);
+	item = menu_item_add(menu, _("Compare ima_ges"), G_CALLBACK(vficon_pop_menu_compare_cb), vfi);
+	menu_item_last_key_action(menu, "Compare");
+	gtk_widget_set_sensitive(item, active);
 
 	menu_item_add_divider(menu);
 	item = menu_item_add_stock(menu, _("_Copy..."), GTK_STOCK_COPY, G_CALLBACK(vficon_pop_menu_copy_cb), vfi);
+	menu_item_last_key_action(menu, "Copy");
 	gtk_widget_set_sensitive(item, active);
 	item = menu_item_add(menu, _("_Move..."), G_CALLBACK(vficon_pop_menu_move_cb), vfi);
+	menu_item_last_key_action(menu, "Move");
 	gtk_widget_set_sensitive(item, active);
 	item = menu_item_add(menu, _("_Rename..."), G_CALLBACK(vficon_pop_menu_rename_cb), vfi);
+	menu_item_last_key_action(menu, "Rename");
 	gtk_widget_set_sensitive(item, active);
 	item = menu_item_add_stock(menu, _("_Delete..."), GTK_STOCK_DELETE, G_CALLBACK(vficon_pop_menu_delete_cb), vfi);
+	menu_item_last_key_action(menu, "Delete");
 	gtk_widget_set_sensitive(item, active);
 
 	menu_item_add_divider(menu);
@@ -312,9 +335,11 @@ static GtkWidget *vficon_pop_menu(ViewFileIcon *vfi, gint active)
 
 	menu_item_add_check(menu, _("View as _icons"), TRUE,
 			    G_CALLBACK(vficon_pop_menu_list_cb), vfi);
+	menu_item_last_key_action(menu, "ViewList");
 	menu_item_add_check(menu, _("Show filename _text"), vfi->show_text,
 			    G_CALLBACK(vficon_pop_menu_show_names_cb), vfi);
 	menu_item_add_stock(menu, _("Re_fresh"), GTK_STOCK_REFRESH, G_CALLBACK(vficon_pop_menu_refresh_cb), vfi);
+	menu_item_last_key_action(menu, "Refresh");
 
 	return menu;
 }

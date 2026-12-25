@@ -14,6 +14,7 @@
 #include "gtk3compat.h"
 #include "collect-table.h"
 
+#include "compare.h"
 #include "cellrenderericon.h"
 #include "collect-dlg.h"
 #include "collect-io.h"
@@ -646,6 +647,25 @@ static void collection_table_popup_sort_cb(GtkWidget *widget, gpointer data)
 	collection_set_sort_method(ct->cd, type);
 }
 
+static void collection_table_popup_compare_cb(GtkWidget *widget, gpointer data)
+{
+	CollectTable *ct = data;
+	GList *list;
+	GList *pool = NULL;
+	GList *work;
+
+	list = collection_table_popup_file_list(ct);
+	for (work = ct->cd->list; work; work = work->next)
+		{
+		CollectInfo *info = work->data;
+
+		pool = g_list_append(pool, g_strdup(info->path));
+		}
+	compare_window_new(list, pool);
+	path_list_free(list);
+	path_list_free(pool);
+}
+
 static void collection_table_popup_view_new_cb(GtkWidget *widget, gpointer data)
 {
 	CollectTable *ct = data;
@@ -774,53 +794,71 @@ static GtkWidget *collection_table_popup_menu(CollectTable *ct, gint over_icon)
 
 	menu_item_add_sensitive(menu, _("_View"), over_icon,
 			G_CALLBACK(collection_table_popup_view_cb), ct);
+	menu_item_last_key(menu, GDK_Return, 0);
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, over_icon,
 			G_CALLBACK(collection_table_popup_view_new_cb), ct);
+	menu_item_last_key(menu, 'V', 0);
+	menu_item_add_sensitive(menu, _("Compare ima_ges"), over_icon,
+				G_CALLBACK(collection_table_popup_compare_cb), ct);
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("Rem_ove"), GTK_STOCK_REMOVE, over_icon,
 			G_CALLBACK(collection_table_popup_remove_cb), ct);
+	menu_item_last_key(menu, GDK_Delete, 0);
 
 	menu_item_add_stock(menu, _("Append from file list"), GTK_STOCK_ADD,
 			G_CALLBACK(collection_table_popup_add_filelist_cb), ct);
+	menu_item_last_key(menu, 'L', GDK_CONTROL_MASK);
 	menu_item_add_stock(menu, _("Append from collection..."), GTK_STOCK_OPEN,
 			G_CALLBACK(collection_table_popup_add_collection_cb), ct);
+	menu_item_last_key(menu, 'A', 0);
 	menu_item_add_divider(menu);
 	menu_item_add(menu, _("Select all"),
 			G_CALLBACK(collection_table_popup_selectall_cb), ct);
+	menu_item_last_key(menu, 'A', GDK_CONTROL_MASK);
 	menu_item_add(menu, _("Select none"),
 			G_CALLBACK(collection_table_popup_unselectall_cb), ct);
+	menu_item_last_key(menu, 'A', GDK_CONTROL_MASK | GDK_SHIFT_MASK);
 	menu_item_add_divider(menu);
 
 	submenu_add_edit(menu, &item,
-			G_CALLBACK(collection_table_popup_edit_cb), ct);
+			G_CALLBACK(collection_table_popup_edit_cb), ct, FALSE);
 	gtk_widget_set_sensitive(item, over_icon);
 
 	menu_item_add_sensitive(menu, _("_Properties"), over_icon,
 			G_CALLBACK(collection_table_popup_info_cb), ct);
+	menu_item_last_key(menu, 'P', GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("_Copy..."), GTK_STOCK_COPY, over_icon,
 			G_CALLBACK(collection_table_popup_copy_cb), ct);
+	menu_item_last_key(menu, 'C', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Move..."), over_icon,
 			G_CALLBACK(collection_table_popup_move_cb), ct);
+	menu_item_last_key(menu, 'M', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Rename..."), over_icon,
 			G_CALLBACK(collection_table_popup_rename_cb), ct);
+	menu_item_last_key(menu, 'R', GDK_CONTROL_MASK);
 	menu_item_add_stock_sensitive(menu, _("_Delete..."), GTK_STOCK_DELETE, over_icon,
 			G_CALLBACK(collection_table_popup_delete_cb), ct);
+	menu_item_last_key(menu, 'D', GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 
 	submenu_add_sort(menu, G_CALLBACK(collection_table_popup_sort_cb), ct, FALSE, TRUE, FALSE, 0);
 	menu_item_add_check(menu, _("Show filename _text"), ct->show_text,
 			G_CALLBACK(collection_table_popup_show_names_cb), ct);
+	menu_item_last_key(menu, 'T', GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 	menu_item_add_stock(menu, _("_Save collection"), GTK_STOCK_SAVE,
 			G_CALLBACK(collection_table_popup_save_cb), ct);
+	menu_item_last_key(menu, 'S', 0);
 	menu_item_add_stock(menu, _("Save collection _as..."), GTK_STOCK_SAVE_AS,
 			G_CALLBACK(collection_table_popup_save_as_cb), ct);
+	menu_item_last_key(menu, 'S', GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 	menu_item_add_stock(menu, _("_Find duplicates..."), GTK_STOCK_FIND,
 			G_CALLBACK(collection_table_popup_find_dupes_cb), ct);
 	menu_item_add_stock_sensitive(menu, _("Print..."), GTK_STOCK_PRINT, over_icon,
 			G_CALLBACK(collection_table_popup_print_cb), ct);		
+	menu_item_last_key(menu, 'P', GDK_SHIFT_MASK);
 
 	return menu;
 }

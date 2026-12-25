@@ -217,6 +217,14 @@ void filter_add_defaults(void)
 	filter_add_if_missing("nef", "Nikon raw format", ".nef", TRUE);
 	filter_add_if_missing("orf", "Olympus raw format", ".orf", TRUE);
 	filter_add_if_missing("pef", "Pentax raw format", ".pef", TRUE);
+	filter_add_if_missing("cr3", "Canon raw format", ".cr3", TRUE);
+	filter_add_if_missing("dng", "Digital negative", ".dng", TRUE);
+	filter_add_if_missing("arw", "Sony raw format", ".arw;.sr2", TRUE);
+	filter_add_if_missing("rw2", "Panasonic and Leica raw format", ".rw2;.rwl", TRUE);
+	filter_add_if_missing("nrw", "Nikon Coolpix raw format", ".nrw", TRUE);
+	filter_add_if_missing("srw", "Samsung raw format", ".srw", TRUE);
+	filter_add_if_missing("3fr", "Hasselblad raw format", ".3fr", TRUE);
+	filter_add_if_missing("erf", "Epson raw format", ".erf", TRUE);
 
 	/* heic files as Canon, Sony and Fujifilm cameras name them */
 	filter_add_if_missing("hif", "HEIF from cameras", ".hif", TRUE);

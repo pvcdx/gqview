@@ -16,6 +16,7 @@
 
 #include "cache.h"
 #include "collect.h"
+#include "compare.h"
 #include "collect-table.h"
 #include "dnd.h"
 #include "editors.h"
@@ -71,7 +72,8 @@ static GList *dupe_window_list = NULL;	/* list of open DupeWindow *s */
 static void dupe_match_unlink(DupeItem *a, DupeItem *b);
 static DupeItem *dupe_match_find_parent(DupeWindow *dw, DupeItem *child);
 
-static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *rank, gint fast);
+static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *rank, gint fast,
+		       gint ignore_rotation);
 
 static void dupe_thumb_step(DupeWindow *dw);
 static gint dupe_check_cb(gpointer data);
@@ -956,7 +958,7 @@ static GList *dupe_match_unlink_by_rank(DupeItem *child, DupeItem *parent, GList
 				dupe_match_link_clear(orphan, TRUE);
 				if (!dw->second_set || orphan->second)
 					{
-					dupe_match(orphan, child, dw->match_mask, &rank, FALSE);
+					dupe_match(orphan, child, dw->match_mask, &rank, FALSE, dw->ignore_rotation);
 					dupe_match_link(orphan, child, rank);
 					}
 				list = g_list_remove(list, orphan);
@@ -1095,7 +1097,8 @@ static void dupe_match_rank(DupeWindow *dw)
  * ------------------------------------------------------------------
  */
 
-static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *rank, gint fast)
+static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *rank, gint fast,
+		       gint ignore_rotation)
 {
 	*rank = 0.0;
 
@@ -1129,7 +1132,8 @@ static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *ra
 		{
 		if (a->width == 0) image_load_dimensions(a->path, &a->width, &a->height);
 		if (b->width == 0) image_load_dimensions(b->path, &b->width, &b->height);
-		if (a->width != b->width || a->height != b->height) return FALSE;
+		if ((a->width != b->width || a->height != b->height) &&
+		    (!ignore_rotation || a->width != b->height || a->height != b->width)) return FALSE;
 		}
 	if (mask & DUPE_MATCH_SIM_HIGH ||
 	    mask & DUPE_MATCH_SIM_MED ||
@@ -1144,7 +1148,11 @@ static gint dupe_match(DupeItem *a, DupeItem *b, DupeMatchType mask, gdouble *ra
 		else if (mask & DUPE_MATCH_SIM_CUSTOM) m = (gdouble)dupe_custom_threshold / 100.0;
 		else m = 0.85;
 
-		if (fast)
+		if (ignore_rotation)
+			{
+			f = image_sim_compare_rotated(a->simd, b->simd, (fast) ? m : 0.0);
+			}
+		else if (fast)
 			{
 			f = image_sim_compare_fast(a->simd, b->simd, m);
 			}
@@ -1194,7 +1202,7 @@ static void dupe_list_check_match(DupeWindow *dw, DupeItem *needle, GList *start
 			{
 			gdouble rank;
 
-			if (dupe_match(di, needle, dw->match_mask, &rank, TRUE))
+			if (dupe_match(di, needle, dw->match_mask, &rank, TRUE, dw->ignore_rotation))
 				{
 				dupe_match_link(di, needle, rank);
 				}
@@ -2051,6 +2059,37 @@ static void dupe_menu_view_cb(GtkWidget *widget, gpointer data)
 	if (dw->click_item) dupe_menu_view(dw, dw->click_item, dw->listview, FALSE);
 }
 
+/* with only one selected, compare all of its group */
+static void dupe_menu_compare_cb(GtkWidget *widget, gpointer data)
+{
+	DupeWindow *dw = data;
+	GList *list;
+
+	list = dupe_listview_get_selection(dw, dw->listview);
+	if (list && !list->next && dw->click_item)
+		{
+		DupeItem *parent;
+		GList *work;
+
+		path_list_free(list);
+		list = NULL;
+
+		parent = dupe_match_find_parent(dw, dw->click_item);
+		if (parent)
+			{
+			list = g_list_append(list, g_strdup(parent->path));
+			for (work = parent->group; work; work = work->next)
+				{
+				DupeMatch *dm = work->data;
+
+				list = g_list_append(list, g_strdup(dm->di->path));
+				}
+			}
+		}
+	compare_window_new(list, NULL);
+	path_list_free(list);
+}
+
 static void dupe_menu_viewnew_cb(GtkWidget *widget, gpointer data)
 {
 	DupeWindow *dw = data;
@@ -2188,43 +2227,60 @@ static GtkWidget *dupe_menu_popup_main(DupeWindow *dw, DupeItem *di)
 	menu = popup_menu_short_lived();
 	menu_item_add_sensitive(menu, _("_View"), on_row,
 				G_CALLBACK(dupe_menu_view_cb), dw);
+	menu_item_last_key(menu, GDK_Return, 0);
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, on_row,
 				G_CALLBACK(dupe_menu_viewnew_cb), dw);
+	menu_item_last_key(menu, 'V', 0);
+	menu_item_add_sensitive(menu, _("Compare ima_ges"), on_row,
+				G_CALLBACK(dupe_menu_compare_cb), dw);
 	menu_item_add_divider(menu);
 	menu_item_add_sensitive(menu, _("Select all"), (dw->dupes != NULL),
 				G_CALLBACK(dupe_menu_select_all_cb), dw);
+	menu_item_last_key(menu, 'A', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("Select none"), (dw->dupes != NULL),
 				G_CALLBACK(dupe_menu_select_none_cb), dw);
+	menu_item_last_key(menu, 'A', GDK_CONTROL_MASK | GDK_SHIFT_MASK);
 	menu_item_add_sensitive(menu, _("Select group _1 duplicates"), (dw->dupes != NULL),
 				G_CALLBACK(dupe_menu_select_dupes_set1_cb), dw);
+	menu_item_last_key(menu, '1', 0);
 	menu_item_add_sensitive(menu, _("Select group _2 duplicates"), (dw->dupes != NULL),
 				G_CALLBACK(dupe_menu_select_dupes_set2_cb), dw);
+	menu_item_last_key(menu, '2', 0);
 	menu_item_add_divider(menu);
-	submenu_add_edit(menu, &item, G_CALLBACK(dupe_menu_edit_cb), dw);
+	submenu_add_edit(menu, &item, G_CALLBACK(dupe_menu_edit_cb), dw, FALSE);
 	if (!on_row) gtk_widget_set_sensitive(item, FALSE);
 	menu_item_add_stock_sensitive(menu, _("_Properties"), GTK_STOCK_PROPERTIES, on_row,
 				G_CALLBACK(dupe_menu_info_cb), dw);
+	menu_item_last_key(menu, 'P', GDK_CONTROL_MASK);
 	menu_item_add_stock_sensitive(menu, _("Add to new collection"), GTK_STOCK_INDEX, on_row,
 				G_CALLBACK(dupe_menu_collection_cb), dw);
+	menu_item_last_key(menu, 'C', 0);
 	menu_item_add_stock_sensitive(menu, _("Print..."), GTK_STOCK_PRINT, on_row,
 				G_CALLBACK(dupe_menu_print_cb), dw);
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("_Copy..."), GTK_STOCK_COPY, on_row,
 				G_CALLBACK(dupe_menu_copy_cb), dw);
+	menu_item_last_key(menu, 'C', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Move..."), on_row,
 				G_CALLBACK(dupe_menu_move_cb), dw);
+	menu_item_last_key(menu, 'M', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("_Rename..."), on_row,
 				G_CALLBACK(dupe_menu_rename_cb), dw);
+	menu_item_last_key(menu, 'R', GDK_CONTROL_MASK);
 	menu_item_add_stock_sensitive(menu, _("_Delete..."), GTK_STOCK_DELETE, on_row,
 				G_CALLBACK(dupe_menu_delete_cb), dw);
+	menu_item_last_key(menu, 'D', GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("Rem_ove"), GTK_STOCK_REMOVE, on_row,
 				G_CALLBACK(dupe_menu_remove_cb), dw);
+	menu_item_last_key(menu, GDK_Delete, 0);
 	menu_item_add_stock_sensitive(menu, _("C_lear"), GTK_STOCK_CLEAR, (dw->list != NULL),
 				G_CALLBACK(dupe_menu_clear_cb), dw);
+	menu_item_last_key(menu, GDK_Delete, GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 	menu_item_add_stock(menu, _("Close _window"), GTK_STOCK_CLOSE,
 			    G_CALLBACK(dupe_menu_close_cb), dw);
+	menu_item_last_key(menu, 'W', GDK_CONTROL_MASK);
 
 	return menu;
 }
@@ -2498,21 +2554,28 @@ static GtkWidget *dupe_menu_popup_second(DupeWindow *dw, DupeItem *di)
 	menu = popup_menu_short_lived();
 	menu_item_add_sensitive(menu, _("_View"), on_row,
 				G_CALLBACK(dupe_second_menu_view_cb), dw);
+	menu_item_last_key(menu, GDK_Return, 0);
 	menu_item_add_stock_sensitive(menu, _("View in _new window"), GTK_STOCK_NEW, on_row,
 				G_CALLBACK(dupe_second_menu_viewnew_cb), dw);
+	menu_item_last_key(menu, 'V', 0);
 	menu_item_add_divider(menu);
 	menu_item_add_sensitive(menu, _("Select all"), notempty,
 				G_CALLBACK(dupe_second_menu_select_all_cb), dw);
+	menu_item_last_key(menu, 'A', GDK_CONTROL_MASK);
 	menu_item_add_sensitive(menu, _("Select none"), notempty,
 				G_CALLBACK(dupe_second_menu_select_none_cb), dw);
+	menu_item_last_key(menu, 'A', GDK_CONTROL_MASK | GDK_SHIFT_MASK);
 	menu_item_add_divider(menu);
 	menu_item_add_stock_sensitive(menu, _("Rem_ove"), GTK_STOCK_REMOVE, on_row,
 				      G_CALLBACK(dupe_second_menu_remove_cb), dw);
+	menu_item_last_key(menu, GDK_Delete, 0);
 	menu_item_add_stock_sensitive(menu, _("C_lear"), GTK_STOCK_CLEAR, notempty,
 				   G_CALLBACK(dupe_second_menu_clear_cb), dw);
+	menu_item_last_key(menu, GDK_Delete, GDK_CONTROL_MASK);
 	menu_item_add_divider(menu);
 	menu_item_add_stock(menu, _("Close _window"), GTK_STOCK_CLOSE,
 			    G_CALLBACK(dupe_menu_close_cb), dw);
+	menu_item_last_key(menu, 'W', GDK_CONTROL_MASK);
 
 	return menu;
 }
@@ -2724,6 +2787,16 @@ static void dupe_listview_set_height(GtkWidget *listview, gint thumb)
  * misc cb
  *-------------------------------------------------------------------
  */
+
+static void dupe_window_rotation_cb(GtkWidget *widget, gpointer data)
+{
+	DupeWindow *dw = data;
+
+	dw->ignore_rotation = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget));
+	dupe_ignore_rotation = dw->ignore_rotation;
+
+	dupe_window_recompare(dw);
+}
 
 static void dupe_window_show_thumb_cb(GtkWidget *widget, gpointer data)
 {
@@ -3037,6 +3110,7 @@ DupeWindow *dupe_window_new(DupeMatchType match_mask)
 	dw->dupes = NULL;
 	dw->match_mask = match_mask;
 	dw->show_thumbs = FALSE;
+	dw->ignore_rotation = dupe_ignore_rotation;
 
 	dw->idle_id = -1;
 
@@ -3153,6 +3227,14 @@ DupeWindow *dupe_window_new(DupeMatchType match_mask)
 			 G_CALLBACK(dupe_window_show_thumb_cb), dw);
 	gtk_box_pack_start(GTK_BOX(status_box), dw->button_thumbs, FALSE, FALSE, PREF_PAD_SPACE);
 	gtk_widget_show(dw->button_thumbs);
+
+	button = gtk_check_button_new_with_label(_("Ignore rotation"));
+	gtk_widget_set_tooltip_text(button, _("Also find images that are turned by 90, 180 or 270 degrees, when comparing by dimensions or similarity"));
+	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button), dw->ignore_rotation);
+	g_signal_connect(G_OBJECT(button), "toggled",
+			 G_CALLBACK(dupe_window_rotation_cb), dw);
+	gtk_box_pack_start(GTK_BOX(status_box), button, FALSE, FALSE, PREF_PAD_SPACE);
+	gtk_widget_show(button);
 
 	button = gtk_check_button_new_with_label(_("Compare two file sets"));
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button), dw->second_set);

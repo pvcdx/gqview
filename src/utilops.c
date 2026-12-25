@@ -18,6 +18,7 @@
 #include "cache.h"
 #include "cache_maint.h"
 #include "collect.h"
+#include "compare.h"
 #include "dupe.h"
 #include "filelist.h"
 #include "image.h"
@@ -45,6 +46,7 @@ void file_maint_renamed(const gchar *source, const gchar *dest)
 
 	layout_maint_renamed(source, dest);
 	view_window_maint_moved(source, dest);
+	compare_maint_renamed(source, dest);
 	dupe_maint_renamed(source, dest);
 	search_maint_renamed(source, dest);
 }
@@ -54,6 +56,7 @@ void file_maint_removed(const gchar *path, GList *ignore_list)
 {
 	layout_maint_removed(path, ignore_list);
 	view_window_maint_removed(path, ignore_list);
+	compare_maint_removed(path);
 	dupe_maint_removed(path);
 	search_maint_removed(path);
 
@@ -69,6 +72,7 @@ void file_maint_moved(const gchar *source, const gchar *dest, GList *ignore_list
 
 	layout_maint_moved(source, dest, ignore_list);
 	view_window_maint_moved(source, dest);
+	compare_maint_renamed(source, dest);
 	dupe_maint_renamed(source, dest);
 	search_maint_renamed(source, dest);
 }

@@ -100,6 +100,7 @@ gint fullscreen_disable_saver = TRUE;
 gint fullscreen_above = FALSE;
 
 gint dupe_custom_threshold = 99;
+gint dupe_ignore_rotation = FALSE;
 
 gint debug = FALSE;
 
