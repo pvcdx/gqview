@@ -56,8 +56,8 @@ installed.
 
 Color profiles are off by default. Turn them on with the color button at the
 bottom of the window, and set your screen's profile in Preferences > Advanced.
-GQview reads the profile embedded in JPEG and TIFF files; other formats use the
-input profile you choose.
+GQview reads the profile embedded in JPEG, TIFF, PNG and WebP files; other
+formats use the input profile you choose.
 
 ## More image formats
 
@@ -73,7 +73,7 @@ GQview finds it at the next start, no rebuild needed. On Ubuntu 24.04:
 | SVG | `librsvg2-common` |
 
 Package names differ in other distributions. EXIF data and embedded color
-profiles are not read from WebP, AVIF and HEIC files yet.
+profiles are read from WebP, but not from AVIF and HEIC files yet.
 
 ## Using it
 

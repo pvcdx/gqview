@@ -8,6 +8,7 @@ Fri Dec 25 2026  GQview 2.2.0
 	  Matteo Beniamino. Used when liblirc is found, see README.lirc.
 	* Color profiles use lcms 2 instead of lcms 1, and also work in separate
 	  image windows.
+	* EXIF data and color profiles are read from WebP and PNG files.
 	* "Set as wallpaper" is removed, GTK3 has no current way to do it.
 	* Shortcuts can no longer be changed by pressing a key over a menu item,
 	  GTK3 dropped that. Edit ~/.gqview/accels while GQview is not running;

@@ -64,6 +64,7 @@
 #include <math.h>
  
 #include <glib.h>
+#include <gio/gio.h>
 
 #include "intl.h"
 
@@ -1018,7 +1019,20 @@ static gint exif_jpeg_segment_find(unsigned char *data, guint size,
 	return FALSE;
 }
 
-static ExifMarker jpeg_color_marker = { 0x8773, EXIF_FORMAT_UNDEFINED, -1, "ColorProfile", NULL, NULL };
+static ExifMarker color_marker = { 0x8773, EXIF_FORMAT_UNDEFINED, -1, "ColorProfile", NULL, NULL };
+
+/* takes ownership of data, which must be allocated with g_malloc() */
+static void exif_add_color_profile(ExifData *exif, unsigned char *data, guint len)
+{
+	ExifItem *item;
+
+	item = exif_item_new(color_marker.format, color_marker.tag, 1, &color_marker);
+	g_free(item->data);
+	item->data = data;
+	item->elements = len;
+	item->data_len = len;
+	exif->items = g_list_prepend(exif->items, item);
+}
 
 static gint exif_jpeg_parse_color(ExifData *exif, unsigned char *data, guint size)
 {
@@ -1074,7 +1088,6 @@ static gint exif_jpeg_parse_color(ExifData *exif, unsigned char *data, guint siz
 
 	if (chunk_count > 0)
 		{
-		ExifItem *item;
 		unsigned char *cp_data;
 		guint cp_length = 0;
 		guint cp_offset;
@@ -1100,13 +1113,7 @@ static gint exif_jpeg_parse_color(ExifData *exif, unsigned char *data, guint siz
 			cp_offset += chunk_length[i];
 			}
 
-		item = exif_item_new(jpeg_color_marker.format, jpeg_color_marker.tag, 1,
-				     &jpeg_color_marker);
-		g_free(item->data);
-		item->data = cp_data;
-		item->elements = cp_length;
-		item->data_len = cp_length;
-		exif->items = g_list_prepend(exif->items, item);
+		exif_add_color_profile(exif, cp_data, cp_length);
 
 		return TRUE;
 		}
@@ -1142,6 +1149,185 @@ static gint exif_jpeg_parse(ExifData *exif,
 		}
 
 	return res;
+}
+
+
+/*
+ *-------------------------------------------------------------------
+ * webp and png containers
+ *-------------------------------------------------------------------
+ */
+
+/* the exif data is a tiff structure, some writers put the jpeg header in front */
+static gint exif_container_parse_exif(ExifData *exif, unsigned char *data, guint size,
+				      ExifMarker *list)
+{
+	if (size > 6 && memcmp(data, "Exif\x00\x00", 6) == 0)
+		{
+		data += 6;
+		size -= 6;
+		}
+
+	return exif_tiff_parse(exif, data, size, list);
+}
+
+/* webp container format (RIFF):
+     12 byte header: "RIFF", 4 byte file size, "WEBP"
+     chunks: 4 byte type, 4 byte data length (Intel byte order), data,
+             and a padding byte when the length is odd
+     "EXIF" holds the exif data, "ICCP" the color profile
+ */
+static gint exif_webp_parse(ExifData *exif, unsigned char *data, guint size,
+			    ExifMarker *list, gint parse_color)
+{
+	guint offset = 12;
+	gint have_exif = FALSE;
+	gint have_color = FALSE;
+
+	if (size < 12 ||
+	    memcmp(data, "RIFF", 4) != 0 ||
+	    memcmp(data + 8, "WEBP", 4) != 0)
+		{
+		return -2;
+		}
+
+	while (exif_range_ok(size, offset, 8))
+		{
+		unsigned char *type = data + offset;
+		guint length;
+
+		length = exif_byte_get_int32(data + offset + 4, EXIF_BYTE_ORDER_INTEL);
+		offset += 8;
+		if (!exif_range_ok(size, offset, length)) break;
+
+		if (!have_exif && memcmp(type, "EXIF", 4) == 0)
+			{
+			have_exif = (exif_container_parse_exif(exif, data + offset, length, list) == 0);
+			}
+		else if (parse_color && !have_color && length > 0 && memcmp(type, "ICCP", 4) == 0)
+			{
+			unsigned char *profile;
+
+			profile = g_malloc(length);
+			memcpy(profile, data + offset, length);
+			exif_add_color_profile(exif, profile, length);
+			have_color = TRUE;
+			}
+
+		offset += length;
+		if ((length & 1) && offset < size) offset++;
+		}
+
+	return (have_exif || have_color) ? 0 : -1;
+}
+
+/* refuse to unpack more than this, real color profiles are much smaller */
+#define EXIF_PNG_PROFILE_MAX (16 * 1024 * 1024)
+
+/* returns unpacked zlib data, or NULL when it is damaged or too large */
+static unsigned char *exif_png_inflate(unsigned char *data, guint size, guint *out_len)
+{
+	GConverter *converter;
+	GByteArray *out;
+	guchar buf[8192];
+	gint done = FALSE;
+
+	converter = G_CONVERTER(g_zlib_decompressor_new(G_ZLIB_COMPRESSOR_FORMAT_ZLIB));
+	out = g_byte_array_new();
+
+	while (!done)
+		{
+		GConverterResult result;
+		gsize bytes_read = 0;
+		gsize bytes_written = 0;
+
+		result = g_converter_convert(converter, data, size, buf, sizeof(buf),
+					     G_CONVERTER_INPUT_AT_END,
+					     &bytes_read, &bytes_written, NULL);
+		if (result == G_CONVERTER_ERROR ||
+		    out->len + bytes_written > EXIF_PNG_PROFILE_MAX) break;
+
+		g_byte_array_append(out, buf, bytes_written);
+		data += bytes_read;
+		size -= bytes_read;
+
+		if (result == G_CONVERTER_FINISHED) done = TRUE;
+		else if (bytes_read == 0 && bytes_written == 0) break;
+		}
+
+	g_object_unref(converter);
+
+	if (!done || out->len == 0)
+		{
+		g_byte_array_free(out, TRUE);
+		return NULL;
+		}
+
+	*out_len = out->len;
+	return g_byte_array_free(out, FALSE);
+}
+
+/* png container format:
+     8 byte signature
+     chunks: 4 byte data length (Motorola byte order), 4 byte type, data, 4 byte crc
+     "eXIf" holds the exif data
+     "iCCP" the color profile: name (1 to 79 bytes), 0x00, compression method
+            (always 0x00), zlib compressed profile
+ */
+static gint exif_png_parse(ExifData *exif, unsigned char *data, guint size,
+			   ExifMarker *list, gint parse_color)
+{
+	guint offset = 8;
+	gint have_exif = FALSE;
+	gint have_color = FALSE;
+
+	if (size < 8 ||
+	    memcmp(data, "\x89PNG\r\n\x1a\n", 8) != 0)
+		{
+		return -2;
+		}
+
+	while (exif_range_ok(size, offset, 12))
+		{
+		unsigned char *type = data + offset + 4;
+		guint length;
+
+		length = exif_byte_get_int32(data + offset, EXIF_BYTE_ORDER_MOTOROLA);
+		offset += 8;
+		if (!exif_range_ok(size - 4, offset, length)) break;
+
+		if (memcmp(type, "IEND", 4) == 0) break;
+
+		if (!have_exif && memcmp(type, "eXIf", 4) == 0)
+			{
+			have_exif = (exif_container_parse_exif(exif, data + offset, length, list) == 0);
+			}
+		else if (parse_color && !have_color && memcmp(type, "iCCP", 4) == 0)
+			{
+			unsigned char *end;
+
+			end = memchr(data + offset, 0, MIN(length, 80));
+			if (end && (guint)(end - (data + offset)) + 2 < length && end[1] == 0)
+				{
+				unsigned char *profile;
+				guint start;
+				guint profile_len = 0;
+
+				start = (end - (data + offset)) + 2;
+				profile = exif_png_inflate(data + offset + start, length - start,
+							   &profile_len);
+				if (profile)
+					{
+					exif_add_color_profile(exif, profile, profile_len);
+					have_color = TRUE;
+					}
+				}
+			}
+
+		offset += length + 4;
+		}
+
+	return (have_exif || have_color) ? 0 : -1;
 }
 
 
@@ -1233,7 +1419,13 @@ ExifData *exif_read(const gchar *path, gint parse_color_profile)
 
 	if ((res = exif_jpeg_parse(exif, (unsigned char *)f, size,
 				   ExifKnownMarkersList,
-				   parse_color_profile)) == -2)
+				   parse_color_profile)) == -2 &&
+	    (res = exif_webp_parse(exif, (unsigned char *)f, size,
+				   ExifKnownMarkersList,
+				   parse_color_profile)) == -2 &&
+	    (res = exif_png_parse(exif, (unsigned char *)f, size,
+				  ExifKnownMarkersList,
+				  parse_color_profile)) == -2)
 		{
 		res = exif_tiff_parse(exif, (unsigned char *)f, size, ExifKnownMarkersList);
 		}
