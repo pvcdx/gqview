@@ -1154,7 +1154,7 @@ static gint exif_jpeg_parse(ExifData *exif,
 
 /*
  *-------------------------------------------------------------------
- * webp and png containers
+ * webp, png, avif and heic containers
  *-------------------------------------------------------------------
  */
 
@@ -1221,7 +1221,7 @@ static gint exif_webp_parse(ExifData *exif, unsigned char *data, guint size,
 	return (have_exif || have_color) ? 0 : -1;
 }
 
-/* refuse to unpack more than this, real color profiles are much smaller */
+/* refuse to unpack more than this, real profiles are much smaller */
 #define EXIF_PNG_PROFILE_MAX (16 * 1024 * 1024)
 
 /* returns unpacked zlib data, or NULL when it is damaged or too large */
@@ -1267,12 +1267,128 @@ static unsigned char *exif_png_inflate(unsigned char *data, guint size, guint *o
 	return g_byte_array_free(out, FALSE);
 }
 
+/* Older ImageMagick versions (and tools that copied them) store exif data in a
+ * png text chunk named "Raw profile type exif" or "Raw profile type APP1". The
+ * text is a newline, the profile name, a newline, the length in decimal, a
+ * newline, and then the data as hex digits broken into lines.
+ */
+static gint exif_png_parse_raw_profile(ExifData *exif, unsigned char *text, guint size,
+				       ExifMarker *list)
+{
+	unsigned char *data;
+	guint length = 0;
+	guint count = 0;
+	guint i = 0;
+	gint res = -1;
+
+	while (i < size && g_ascii_isspace(text[i])) i++;
+	while (i < size && text[i] != '\n') i++;
+	while (i < size && g_ascii_isspace(text[i])) i++;
+
+	while (i < size && g_ascii_isdigit(text[i]))
+		{
+		length = length * 10 + g_ascii_digit_value(text[i]);
+		if (length > size) return -1;
+		i++;
+		}
+	if (length == 0) return -1;
+
+	data = g_malloc0(length);
+	while (i < size && count < length * 2)
+		{
+		if (!g_ascii_isspace(text[i]))
+			{
+			gint digit;
+
+			digit = g_ascii_xdigit_value(text[i]);
+			if (digit < 0) break;
+			data[count / 2] = (data[count / 2] << 4) | digit;
+			count++;
+			}
+		i++;
+		}
+
+	if (count == length * 2) res = exif_container_parse_exif(exif, data, length, list);
+
+	g_free(data);
+	return res;
+}
+
+/* png text chunks, data starts with the keyword and 0x00, followed by
+     tEXt: the text
+     zTXt: compression method (always 0x00), zlib compressed text
+     iTXt: compression flag, compression method, language, 0x00,
+           translated keyword, 0x00, text (zlib compressed when the flag is set)
+ */
+static gint exif_png_parse_text(ExifData *exif, unsigned char *type,
+				unsigned char *data, guint size, ExifMarker *list)
+{
+	static const gchar *names[] = { "Raw profile type exif", "Raw profile type APP1", NULL };
+	gint compressed = FALSE;
+	gint i;
+
+	for (i = 0; names[i]; i++)
+		{
+		guint l = strlen(names[i]) + 1;
+
+		if (size > l && memcmp(data, names[i], l) == 0)
+			{
+			data += l;
+			size -= l;
+			break;
+			}
+		}
+	if (!names[i]) return -1;
+
+	if (memcmp(type, "zTXt", 4) == 0)
+		{
+		if (size < 1 || data[0] != 0) return -1;
+		compressed = TRUE;
+		data++;
+		size--;
+		}
+	else if (memcmp(type, "iTXt", 4) == 0)
+		{
+		if (size < 2 || data[1] != 0) return -1;
+		compressed = (data[0] != 0);
+		data += 2;
+		size -= 2;
+
+		for (i = 0; i < 2; i++)
+			{
+			unsigned char *end;
+
+			end = memchr(data, 0, size);
+			if (!end) return -1;
+			size -= (end - data) + 1;
+			data = end + 1;
+			}
+		}
+
+	if (compressed)
+		{
+		unsigned char *text;
+		guint text_len = 0;
+		gint res;
+
+		text = exif_png_inflate(data, size, &text_len);
+		if (!text) return -1;
+
+		res = exif_png_parse_raw_profile(exif, text, text_len, list);
+		g_free(text);
+		return res;
+		}
+
+	return exif_png_parse_raw_profile(exif, data, size, list);
+}
+
 /* png container format:
      8 byte signature
      chunks: 4 byte data length (Motorola byte order), 4 byte type, data, 4 byte crc
      "eXIf" holds the exif data
      "iCCP" the color profile: name (1 to 79 bytes), 0x00, compression method
             (always 0x00), zlib compressed profile
+     "tEXt", "zTXt", "iTXt" may hold exif data from older ImageMagick versions
  */
 static gint exif_png_parse(ExifData *exif, unsigned char *data, guint size,
 			   ExifMarker *list, gint parse_color)
@@ -1302,6 +1418,13 @@ static gint exif_png_parse(ExifData *exif, unsigned char *data, guint size,
 			{
 			have_exif = (exif_container_parse_exif(exif, data + offset, length, list) == 0);
 			}
+		else if (!have_exif &&
+			 (memcmp(type, "tEXt", 4) == 0 ||
+			  memcmp(type, "zTXt", 4) == 0 ||
+			  memcmp(type, "iTXt", 4) == 0))
+			{
+			have_exif = (exif_png_parse_text(exif, type, data + offset, length, list) == 0);
+			}
 		else if (parse_color && !have_color && memcmp(type, "iCCP", 4) == 0)
 			{
 			unsigned char *end;
@@ -1328,6 +1451,223 @@ static gint exif_png_parse(ExifData *exif, unsigned char *data, guint size,
 		}
 
 	return (have_exif || have_color) ? 0 : -1;
+}
+
+
+/* avif and heic container format (ISO base media file format):
+     boxes: 4 byte length including this header, 4 byte type, data. A length
+            of 1 means an 8 byte length follows the type, 0 means the box
+            goes on to the end. All values are in Motorola byte order.
+            Some boxes ("full" boxes) begin with a 1 byte version and
+            3 bytes of flags.
+     the boxes used here are nested like this:
+       ftyp                file type
+       meta (full)
+         pitm (full)       number of the main image
+         iprp
+           ipco            list of properties, "colr" is the color one
+           ipma (full)     which properties belong to which image
+ */
+typedef struct _ExifBox ExifBox;
+struct _ExifBox
+{
+	unsigned char *type;
+	unsigned char *data;
+	guint size;
+};
+
+/* gets the box at offset, and moves offset to the next one */
+static gint exif_box_next(unsigned char *data, guint size, guint *offset, ExifBox *box)
+{
+	guint header = 8;
+	guint length;
+
+	if (!exif_range_ok(size, *offset, header)) return FALSE;
+
+	length = exif_byte_get_int32(data + *offset, EXIF_BYTE_ORDER_MOTOROLA);
+	if (length == 0)
+		{
+		length = size - *offset;
+		}
+	else if (length == 1)
+		{
+		header = 16;
+		if (!exif_range_ok(size, *offset, header)) return FALSE;
+		if (exif_byte_get_int32(data + *offset + 8, EXIF_BYTE_ORDER_MOTOROLA) != 0) return FALSE;
+		length = exif_byte_get_int32(data + *offset + 12, EXIF_BYTE_ORDER_MOTOROLA);
+		}
+
+	if (length < header || !exif_range_ok(size, *offset, length)) return FALSE;
+
+	box->type = data + *offset + 4;
+	box->data = data + *offset + header;
+	box->size = length - header;
+
+	*offset += length;
+	return TRUE;
+}
+
+static gint exif_box_find(unsigned char *data, guint size, const gchar *type, ExifBox *box)
+{
+	guint offset = 0;
+
+	while (exif_box_next(data, size, &offset, box))
+		{
+		if (memcmp(box->type, type, 4) == 0) return TRUE;
+		}
+
+	return FALSE;
+}
+
+/* property numbers start at 1 */
+static gint exif_heif_property(ExifBox *ipco, guint n, ExifBox *box)
+{
+	guint offset = 0;
+
+	while (n > 0 && exif_box_next(ipco->data, ipco->size, &offset, box))
+		{
+		n--;
+		if (n == 0) return TRUE;
+		}
+
+	return FALSE;
+}
+
+static gint exif_heif_is_profile(ExifBox *box)
+{
+	return (memcmp(box->type, "colr", 4) == 0 &&
+		box->size > 4 &&
+		(memcmp(box->data, "prof", 4) == 0 || memcmp(box->data, "rICC", 4) == 0));
+}
+
+/* Looks through one ipma box for the color profile of image id. Sets
+ * found_color when the image has any color property at all.
+ */
+static gint exif_heif_find_profile(ExifBox *ipma, ExifBox *ipco, guint32 id,
+				   ExifBox *profile, gint *found_color)
+{
+	unsigned char *p = ipma->data;
+	guint size = ipma->size;
+	guint offset = 8;
+	guint32 entries;
+	guint id_size;
+	guint index_size;
+
+	if (size < 8) return FALSE;
+
+	id_size = (p[0] < 1) ? 2 : 4;
+	index_size = (p[3] & 1) ? 2 : 1;
+	entries = exif_byte_get_int32(p + 4, EXIF_BYTE_ORDER_MOTOROLA);
+
+	while (entries > 0 && exif_range_ok(size, offset, id_size + 1))
+		{
+		guint32 entry_id;
+		guint count;
+
+		entry_id = (id_size == 2) ?
+				exif_byte_get_int16(p + offset, EXIF_BYTE_ORDER_MOTOROLA) :
+				exif_byte_get_int32(p + offset, EXIF_BYTE_ORDER_MOTOROLA);
+		offset += id_size;
+		count = p[offset];
+		offset++;
+
+		if (!exif_range_ok(size, offset, count * index_size)) return FALSE;
+
+		if (entry_id == id)
+			{
+			guint i;
+
+			for (i = 0; i < count; i++)
+				{
+				guint n;
+
+				/* the highest bit only tells if the property is essential */
+				n = (index_size == 2) ?
+					exif_byte_get_int16(p + offset + i * 2, EXIF_BYTE_ORDER_MOTOROLA) & 0x7fff :
+					p[offset + i] & 0x7f;
+
+				if (exif_heif_property(ipco, n, profile) &&
+				    memcmp(profile->type, "colr", 4) == 0)
+					{
+					*found_color = TRUE;
+					if (exif_heif_is_profile(profile)) return TRUE;
+					}
+				}
+			}
+
+		offset += count * index_size;
+		entries--;
+		}
+
+	return FALSE;
+}
+
+static gint exif_heif_parse(ExifData *exif, unsigned char *data, guint size,
+			    gint parse_color)
+{
+	ExifBox meta;
+	ExifBox iprp;
+	ExifBox ipco;
+	ExifBox box;
+	guint offset;
+	guint32 id;
+	unsigned char *profile;
+	gint found = FALSE;
+	gint found_color = FALSE;
+
+	if (size < 12 || memcmp(data + 4, "ftyp", 4) != 0) return -2;
+
+	/* only the color profile is read for now */
+	if (!parse_color) return -1;
+
+	if (!exif_box_find(data, size, "meta", &meta) || meta.size < 4) return -1;
+	meta.data += 4;
+	meta.size -= 4;
+
+	if (!exif_box_find(meta.data, meta.size, "pitm", &box) || box.size < 6) return -1;
+	if (box.data[0] == 0)
+		{
+		id = exif_byte_get_int16(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
+		}
+	else
+		{
+		if (box.size < 8) return -1;
+		id = exif_byte_get_int32(box.data + 4, EXIF_BYTE_ORDER_MOTOROLA);
+		}
+
+	if (!exif_box_find(meta.data, meta.size, "iprp", &iprp) ||
+	    !exif_box_find(iprp.data, iprp.size, "ipco", &ipco)) return -1;
+
+	offset = 0;
+	while (!found && exif_box_next(iprp.data, iprp.size, &offset, &box))
+		{
+		if (memcmp(box.type, "ipma", 4) == 0)
+			{
+			ExifBox colr;
+
+			found = exif_heif_find_profile(&box, &ipco, id, &colr, &found_color);
+			if (found) box = colr;
+			}
+		}
+
+	/* Some files built from tiles only have the profile on the tiles. Do not
+	 * guess when the main image does describe its color in another way.
+	 */
+	if (!found && !found_color)
+		{
+		offset = 0;
+		while (!found && exif_box_next(ipco.data, ipco.size, &offset, &box))
+			{
+			found = exif_heif_is_profile(&box);
+			}
+		}
+
+	if (!found) return -1;
+
+	profile = g_malloc(box.size - 4);
+	memcpy(profile, box.data + 4, box.size - 4);
+	exif_add_color_profile(exif, profile, box.size - 4);
+	return 0;
 }
 
 
@@ -1425,7 +1765,9 @@ ExifData *exif_read(const gchar *path, gint parse_color_profile)
 				   parse_color_profile)) == -2 &&
 	    (res = exif_png_parse(exif, (unsigned char *)f, size,
 				  ExifKnownMarkersList,
-				  parse_color_profile)) == -2)
+				  parse_color_profile)) == -2 &&
+	    (res = exif_heif_parse(exif, (unsigned char *)f, size,
+				   parse_color_profile)) == -2)
 		{
 		res = exif_tiff_parse(exif, (unsigned char *)f, size, ExifKnownMarkersList);
 		}

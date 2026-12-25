@@ -55,7 +55,8 @@ homepage: http://gqview.sourceforge.net
       malicious image files, mostly in the EXIF and raw file code.
     * Fix crash when changing folders in icon view.
     + Use lcms 2 for color profiles, and use them in separate image windows.
-    + Read EXIF data and color profiles from WebP and PNG files.
+    + Read EXIF data and color profiles from WebP and PNG files, and color
+      profiles from AVIF and HEIC files.
     * Read color profiles split over several JPEG segments correctly.
     * Keep color profile and safe delete settings that contain spaces.
 
