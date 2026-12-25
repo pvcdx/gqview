@@ -37,7 +37,7 @@ homepage: http://gqview.sourceforge.net
 
   Optional libraries:
     lcms, for color management support: http://www.littlecms.com
-        (needs lcms 1.x, version 2 is not supported)
+        (version 2, lcms 1.x is no longer used)
         (disable with configure option: '--without-lcms')
     LIRC, for remote control support: http://www.lirc.org
         (disable with configure option: '--disable-lirc')
@@ -54,6 +54,9 @@ homepage: http://gqview.sourceforge.net
     * Fix reads outside of memory, crashes and hangs with damaged or
       malicious image files, mostly in the EXIF and raw file code.
     * Fix crash when changing folders in icon view.
+    + Use lcms 2 for color profiles, and use them in separate image windows.
+    * Read color profiles split over several JPEG segments correctly.
+    * Keep color profile and safe delete settings that contain spaces.
 
     See the ChangeLog for the full list.
 

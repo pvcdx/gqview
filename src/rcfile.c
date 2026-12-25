@@ -508,7 +508,7 @@ void load_options(void)
 		safe_delete_enable = read_bool_option(f, option,
 			"safe_delete",  value, safe_delete_enable);
 		safe_delete_path = read_char_option(f, option,
-			"safe_delete_path", value, safe_delete_path);
+			"safe_delete_path", value_all, safe_delete_path);
 		safe_delete_size = read_int_option(f, option,
 			"safe_delete_size", value, safe_delete_size);
 
@@ -600,7 +600,7 @@ void load_options(void)
 			if (i >= 0 && i < COLOR_PROFILE_INPUTS)
 				{
 				color_profile_input_file[i] = read_char_option(f, option,
-					option, value, color_profile_input_file[i]);
+					option, value_all, color_profile_input_file[i]);
 				}
 			}
 		if (strncasecmp(option, "color_profile_input_name_", 25) == 0)
@@ -609,14 +609,14 @@ void load_options(void)
 			if (i >= 0 && i < COLOR_PROFILE_INPUTS)
 				{
 				color_profile_input_name[i] = read_char_option(f, option,
-					option, value, color_profile_input_name[i]);
+					option, value_all, color_profile_input_name[i]);
 				}
 			}
 
 		color_profile_screen_type = read_int_option(f, option,
 			"color_profile_screen_type", value, color_profile_screen_type);
 		color_profile_screen_file = read_char_option(f, option,
-			"color_profile_screen_file_1", value, color_profile_screen_file);
+			"color_profile_screen_file_1", value_all, color_profile_screen_file);
 
 		/* External Programs */
 

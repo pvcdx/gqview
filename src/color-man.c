@@ -20,11 +20,7 @@
 #ifdef HAVE_LCMS
 /*** color support enabled ***/
 
-#ifdef HAVE_LCMS_LCMS_H
-  #include <lcms/lcms.h>
-#else
-  #include <lcms.h>
-#endif
+#include <lcms2.h>
 
 
 typedef struct _ColorManCache ColorManCache;
@@ -46,17 +42,6 @@ struct _ColorManCache {
 
 /* pixels to transform per idle call */
 #define COLOR_MAN_CHUNK_SIZE 81900
-
-
-static void color_man_lib_init(void)
-{
-	static gint init_done = FALSE;
-
-	if (init_done) return;
-	init_done = TRUE;
-
-	cmsErrorAction(LCMS_ERROR_IGNORE);
-}
 
 
 /*
@@ -133,8 +118,6 @@ static ColorManCache *color_man_cache_new(ColorManProfileType in_type, const gch
 					  gint has_alpha)
 {
 	ColorManCache *cc;
-
-	color_man_lib_init();
 
 	cc = g_new0(ColorManCache, 1);
 	cc->refcount = 1;
